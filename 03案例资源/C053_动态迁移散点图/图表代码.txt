@@ -1,0 +1,498 @@
+﻿// 动态迁移散点图 V0.7 | 个体聚焦与明细表（基于 V0.6）
+// 直接复制到 ECharts 官方编辑器 JS 面板运行（ECharts 5.x / 6.x）。
+// 数据：世界银行 WDI，NY.GDP.MKTP.KD.ZG，2020/2021；DataBank 可核实样本，非全球全量。
+// 无需额外 DOM；逐帧更新及 Retry 使用宿主提供的 myChart 实例。
+
+// 01 用户设置
+const setting = {
+  title: '疫情冲击之后，经济是如何复苏的？',
+  subtitle: '实际GDP增长率 · 两期分布对比',
+  coverage: 'DataBank 样本，非全球全量',
+  source: '世界银行 WDI（NY.GDP.MKTP.KD.ZG）',
+  // 留空自动取数据中最后两个不同年份；也可显式指定两个年份。
+  previousPeriod: null,
+  currentPeriod: null,
+  unit: '%',
+  changeUnit: '个百分点',
+  negativeLabel: '负增长 / 左移轨迹',
+  positiveLabel: '正增长 / 右移轨迹',
+  referenceValue: 0,
+  initialHold: 650,       // 初始停留 ms
+  moveDuration: 1850,     // 移动 ms
+  settleDuration: 850, // 散点到达终点后，轨迹从起点向终点逐渐缩短 ms
+  frameRate: 30,       // 最大刷新频率
+  showRetry: true,
+  retryText: 'Retry',
+  arrowLineWidth: 3.5,
+  arrowOutlineWidth: 1.8,
+  arrowHeadLength: 10,
+  arrowLabelOutlineWidth: 3,
+  pointRadius: 3.5,
+  pointOpacity: 0.52,
+  finalPointOpacity: 0.52, // 终态仅保留本期散点
+  trailWidth: 5.5,
+  trailOpacity: 0.13,
+  laneCount: 12,
+  showArrow: true,
+  // 个体分析：仅在动画结束后生效；Retry 恢复整体并重新播放。
+  showDetailPanel: true,
+  detailPanelWidth: 340,
+  detailMinChartWidth: 360,
+  detailRowHeight: 27,
+  detailSortBy: 'change', // name / previous / current / change
+  detailSortDescending: true,
+  detailSearchText: '', // 可预设名称关键词；面板也支持首字索引
+  enableMultiSelect: false, // true 时点击对象可叠加/取消选择
+  focusOtherOpacity: 0.16,
+  showMeanWhenFocused: false,
+  labelMode: 'selected', // none / all / key / extreme / selected
+  keyNames: [],
+  extremeCount: 3,
+  colors: {
+    left: '#D9544D',      // 低于参考值 / 向左移动
+    right: '#239263',     // 高于参考值 / 向右移动
+    neutral: '#AEB7C1',
+    arrow: '#263238',
+    text: '#263238',
+    secondary: '#8493A2',
+    grid: '#E5E9ED',
+    accent: '#D9544D'
+  }
+};
+
+// 02 原始输入：年份、对象、指标三个等长一维数组。可分别替换为 dataArr.dataObjects[i].values。
+// BEGIN INPUT DATA
+const periods = [
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020",
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020",
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020",
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020",
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020",
+  "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2020", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021", "2021",
+  "2021", "2021", "2021", "2021", "2021", "2021"
+];
+const names = [
+  "阿富汗", "阿尔巴尼亚", "阿尔及利亚", "美属萨摩亚", "安道尔", "安哥拉", "安提瓜和巴布达", "阿根廷", "亚美尼亚", "阿鲁巴",
+  "澳大利亚", "奥地利", "阿塞拜疆", "巴哈马", "巴林", "孟加拉国", "巴巴多斯", "白俄罗斯", "比利时", "伯利兹",
+  "贝宁", "百慕大", "不丹", "玻利维亚", "波斯尼亚和黑塞哥维那", "博茨瓦纳", "巴西", "文莱", "保加利亚", "布基纳法索",
+  "布隆迪", "佛得角", "柬埔寨", "喀麦隆", "加拿大", "开曼群岛", "中非共和国", "乍得", "海峡群岛", "智利",
+  "中国", "哥伦比亚", "科摩罗", "刚果（金）", "刚果（布）", "哥斯达黎加", "科特迪瓦", "克罗地亚", "古巴", "丹麦",
+  "法国", "德国", "印度", "日本", "葡萄牙", "瑞典", "美国", "越南", "阿富汗", "阿尔巴尼亚",
+  "阿尔及利亚", "美属萨摩亚", "安道尔", "安哥拉", "安提瓜和巴布达", "阿根廷", "亚美尼亚", "阿鲁巴", "澳大利亚", "奥地利",
+  "阿塞拜疆", "巴哈马", "巴林", "孟加拉国", "巴巴多斯", "白俄罗斯", "比利时", "伯利兹", "贝宁", "百慕大",
+  "不丹", "玻利维亚", "波斯尼亚和黑塞哥维那", "博茨瓦纳", "巴西", "文莱", "保加利亚", "布基纳法索", "布隆迪", "佛得角",
+  "柬埔寨", "喀麦隆", "加拿大", "开曼群岛", "中非共和国", "乍得", "海峡群岛", "智利", "中国", "哥伦比亚",
+  "科摩罗", "刚果（金）", "刚果（布）", "哥斯达黎加", "科特迪瓦", "克罗地亚", "古巴", "丹麦", "法国", "德国",
+  "印度", "日本", "葡萄牙", "瑞典", "美国", "越南"
+];
+const values = [
+  -2.4, -3.3, -5.0, 4.4, -11.2, -5.3, -18.9, -9.9, -7.2, -23.9,
+  -0.1, -6.3, -4.2, -20.1, -5.9, 3.4, -17.4, -0.7, -4.8, -13.5,
+  3.8, -7.0, -10.2, -12.7, -3.0, -8.7, -3.3, 1.1, -3.1, 2.0,
+  0.3, -20.8, -3.6, 0.3, -5.0, -5.0, 0.9, -0.4, -8.9, -6.1,
+  2.3, -7.2, -0.2, 0.8, -6.3, -4.1, 0.7, -8.3, -10.9, -1.8,
+  -7.4, -4.1, -5.8, -4.3, -8.2, -1.9, -2.1, 2.9, -20.7, 9.0,
+  3.8, -0.8, 8.3, 1.1, 8.2, 10.4, 5.8, 14.8, 2.0, 4.9,
+  5.6, 17.6, 4.4, 6.9, 8.0, 2.4, 6.3, 18.0, 7.2, 4.8,
+  4.4, 10.0, 7.4, 11.9, 4.8, -1.6, 7.8, 6.9, 3.2, 7.0,
+  3.1, 3.3, 6.0, 4.9, 1.0, 0.3, 9.9, 11.3, 8.6, 10.8,
+  2.0, 6.4, 1.0, 8.2, 7.1, 12.6, 1.3, 6.5, 6.9, 3.9,
+  9.7, 3.6, 5.6, 5.2, 6.2, 2.6
+];
+// END INPUT DATA
+
+// 03 数据处理
+const C = setting.colors;
+const ref = Number(setting.referenceValue);
+const rows = [];
+function valid(v) { return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)); }
+function hash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+if (periods.length !== names.length || periods.length !== values.length) {
+  throw new Error('三个输入数组长度必须一致');
+}
+const uniquePeriods = [...new Set(periods.filter(v => v != null && String(v).trim() !== '').map(String))]
+  .sort((a,b)=>a.localeCompare(b, 'en', {numeric:true}));
+const previousName = setting.previousPeriod == null ? uniquePeriods[uniquePeriods.length-2] : String(setting.previousPeriod);
+const currentName = setting.currentPeriod == null ? uniquePeriods[uniquePeriods.length-1] : String(setting.currentPeriod);
+if (!previousName || !currentName || previousName === currentName || !uniquePeriods.includes(previousName) || !uniquePeriods.includes(currentName)) {
+  throw new Error('请选择两个不同且存在的时期');
+}
+const pairs = new Map();
+for (let i=0;i<periods.length;i++) {
+  const period=String(periods[i]);
+  if ((period!==previousName && period!==currentName) || names[i]==null || !String(names[i]).trim() || !valid(values[i])) continue;
+  const name=String(names[i]);
+  if(!pairs.has(name)) pairs.set(name,new Map());
+  const pair=pairs.get(name);
+  if(pair.has(period)) throw new Error('同一对象同一时期存在重复记录：'+name+' / '+period);
+  pair.set(period,Number(values[i]));
+}
+const laneCount = Math.max(1, Math.floor(setting.laneCount));
+for (const [name,pair] of pairs) {
+  if (!pair.has(previousName) || !pair.has(currentName)) continue;
+  const a = pair.get(previousName);
+  const b = pair.get(currentName);
+  // 纵向位置只用于排布，不表达业务指标；同一对象两个时期的 y 相同。
+  const lane = Math.floor(hash(name + '|lane') * laneCount);
+  const jitter = (hash(name + '|jitter') - 0.5) * 0.55;
+  const y = 0.15 + 0.70 * (lane + 0.5 + jitter) / laneCount;
+  rows.push({ name: name, value: [a, b, y] });
+}
+if (!rows.length) throw new Error('两个时期没有有效的匹配对象');
+const meanA = rows.length ? rows.reduce((s, r) => s + r.value[0], 0) / rows.length : ref;
+const meanB = rows.length ? rows.reduce((s, r) => s + r.value[1], 0) / rows.length : ref;
+const extent = rows.reduce((m, r) => Math.max(m, Math.abs(r.value[0] - ref), Math.abs(r.value[1] - ref)), 1);
+function niceStep(x) {
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  return ([1, 2, 2.5, 5, 10].find(k => k >= x / p) || 10) * p;
+}
+const step = niceStep(extent / 4);
+const half = Math.ceil(extent / step) * step;
+const initialHold = Math.max(0, Number(setting.initialHold) || 0);
+const moveDuration = Math.max(1, Number(setting.moveDuration) || 1);
+const settleDuration = Math.max(0, Number(setting.settleDuration) || 0);
+const duration = initialHold + moveDuration + settleDuration;
+function pointColor(v) { return v < ref ? C.left : v > ref ? C.right : C.neutral; }
+function directionColor(a, b) { return b < a ? C.left : b > a ? C.right : C.neutral; }
+function fmt(v) { return Number(v.toFixed(1)).toLocaleString('en-US') + setting.unit; }
+function signed(v) { const rounded=Number(v.toFixed(1)); return (rounded > 0 ? '+' : '') + rounded.toLocaleString('en-US') + setting.changeUnit; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// 04 帧驱动：所有坐标由数据计算；不使用 keyframeAnimation。
+const playbackKey = '__migrationPlaybackV04';
+const IDS = { trail: 'migration-v04-trail', points: 'migration-v04-points', arrow: 'migration-v04-arrow', final: 'migration-v04-final', focus: 'migration-v07-focus' };
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => x < 0.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2;
+const lerp = (a,b,t) => t<=0?a:t>=1?b:a+(b-a)*t;
+function blendColor(a,b,t) {
+  if (a===b) return a;
+  const u = parseInt(a.slice(1),16), v = parseInt(b.slice(1),16);
+  return '#' + [16,8,0].map(k => Math.round(lerp((u>>k)&255,(v>>k)&255,t)).toString(16).padStart(2,'0')).join('');
+}
+function frameData(progress, retractProgress, showLabel) {
+  const points = rows.map(r => {
+    const [a,b,y] = r.value;
+    return {name:r.name, value:[a,b,y,lerp(a,b,progress),progress,retractProgress]};
+  });
+  return {points, trails: progress>0 && retractProgress<1 ? points : [],
+    arrow: setting.showArrow && rows.length && progress>0 ? [[meanA,meanB,0.5,progress,showLabel?1:0]] : []};
+}
+function renderTrail(params,api) {
+  const a=api.value(0), b=api.value(1), y=api.value(2), x=api.value(3);
+  // 轨迹前端随散点移动；回收阶段散点固定在 b，尾端从 a 向 b 收拢。
+  const tail=lerp(a,x,api.value(5));
+  const p=api.coord([tail,y]), q=api.coord([x,y]);
+  return {type:'line', shape:{x1:p[0],y1:p[1],x2:q[0],y2:q[1]},
+    style:{stroke:directionColor(a,b), lineWidth:setting.trailWidth,lineCap:'round',opacity:setting.trailOpacity}};
+}
+function renderPoint(params,api) {
+  const a=api.value(0), b=api.value(1), t=api.value(4), p=api.coord([api.value(3),api.value(2)]);
+  return {type:'circle',shape:{cx:p[0],cy:p[1],r:setting.pointRadius},
+    style:{fill:blendColor(pointColor(a),pointColor(b),t),opacity:lerp(setting.pointOpacity,setting.finalPointOpacity,t)},
+    emphasis:{style:{opacity:1,stroke:'#FFFFFF',lineWidth:1.3}}};
+}
+function renderArrow(params,api) {
+  const a=api.value(0), b=api.value(1), progress=api.value(3), showLabel=api.value(4);
+  const p=api.coord([a,0.5]), q=api.coord([lerp(a,b,progress),0.5]);
+  const dx=q[0]-p[0], d=Math.abs(dx), dir=Math.sign(dx), y=p[1], children=[];
+  if(d>=0.5){
+    const h=Math.min(setting.arrowHeadLength,d*0.48);
+    const shapes=[{x1:p[0],y1:y,x2:q[0],y2:y},
+      {x1:q[0]-dir*h,y1:y-h*0.75,x2:q[0],y2:y},
+      {x1:q[0]-dir*h,y1:y+h*0.75,x2:q[0],y2:y}];
+    function add(stroke,width){shapes.forEach(shape=>children.push({type:'line',shape,
+      style:{stroke,lineWidth:width,lineCap:'round',lineJoin:'round'}}));}
+    add('#FFFFFF',setting.arrowLineWidth+2*setting.arrowOutlineWidth);
+    add(C.arrow,setting.arrowLineWidth);
+  }
+  if(showLabel) children.push({type:'text',x:(p[0]+q[0])/2,y:y-15,
+    style:{text:'均值变化 '+signed(b-a),fill:C.arrow,stroke:'#FFFFFF',strokeFirst:true,
+      lineWidth:setting.arrowLabelOutlineWidth,lineJoin:'round',font:'bold 12px sans-serif',align:'center',verticalAlign:'bottom'}});
+  return {type:'group',children};
+}
+function getChart(){
+  if(typeof myChart!=='undefined' && myChart && !myChart.isDisposed()) return myChart;
+  // 部分宿主未暴露 myChart，但仍可由官方编辑器的主容器取得实例。
+  if(typeof echarts!=='undefined' && typeof document!=='undefined') {
+    const dom=document.getElementById('main');
+    const chart=dom && echarts.getInstanceByDom(dom);
+    if(chart && !chart.isDisposed()) return chart;
+  }
+  return null;
+}
+function cancelPlayback(chart){
+  const state=chart[playbackKey];
+  if(state && state.timer!=null) clearTimeout(state.timer);
+  chart[playbackKey]=null;
+  // 兼容从 V0.3 直接升级，避免旧终态回调覆盖新版。
+  const old=chart.__migrationPlaybackV03;
+  if(old && old.timer!=null) clearTimeout(old.timer);
+  chart.__migrationPlaybackV03=null;
+}
+function retryAnimation(){
+  const chart=getChart();
+  if(!chart) return;
+  cancelPlayback(chart);
+  detail.selected.clear(); detail.phase='playing'; detail.indexOpen=false;
+  chart.dispatchAction && chart.dispatchAction({type:'hideTip'});
+  chart.setOption(makeReplayOption(chart),{notMerge:true,lazyUpdate:false});
+  startPlayback(chart);
+}
+
+const retryGraphic = setting.showRetry ? [{
+  id: 'migration-retry', type: 'group', right: 30, top: 28,
+  cursor: 'pointer', onclick: retryAnimation,
+  children: [
+    {type: 'rect', cursor: 'pointer', shape: {x: 0, y: 0, width: 76, height: 28, r: 4},
+      style: {fill: '#FFFFFF', stroke: C.grid, lineWidth: 1},
+      emphasis: {style: {fill: '#F2F5F8', stroke: C.secondary}}},
+    {type: 'text', silent: true, style: {x: 38, y: 14, text: setting.retryText,
+      fill: C.text, font: '12px sans-serif', align: 'center', verticalAlign: 'middle'}}
+  ]
+}] : [];
+
+
+const baseOption = {
+  backgroundColor: 'transparent',
+  animation: false,
+  animationDuration: 0,
+  animationDurationUpdate: 0,
+  animationThreshold: 10000,
+  title: {left: 26, top: 24, text: setting.title, subtext: previousName + ' → ' + currentName + ' · ' + setting.subtitle + ' · ' + rows.length + '个对象',
+    itemGap: 8, textStyle: {color: C.text, fontSize: 20, fontWeight: 700},
+    subtextStyle: {color: C.secondary, fontSize: 12}},
+  grid: {left: 48, right: 48, top: 112, bottom: 85},
+  xAxis: {type: 'value', min: ref-half, max: ref+half, interval: step,
+    axisLine: {show: false}, axisTick: {show: false},
+    axisLabel: {color: C.secondary, fontSize: 11, margin: 10,
+      formatter: v => Math.abs(v-ref)<1e-10 ? String(ref) : String(Number(v.toPrecision(10))) + setting.unit},
+    splitLine: {show: true, lineStyle: {color: C.grid, width: 1}}},
+  yAxis: {type: 'value', min: 0, max: 1, show: false},
+  tooltip: {trigger: 'item', confine: true, backgroundColor: '#FFFFFF', borderColor: C.grid, borderWidth: 1,
+    textStyle: {color: C.text, fontSize: 12},
+    formatter: p => {
+      if(!p.value || !Array.isArray(p.value)) return '';
+      const a = p.value[0], b = p.value[1];
+      return '<div style="min-width:150px;line-height:1.9"><b>' + esc(p.name) + '</b><br/>' +
+        esc(previousName) + '：<b>' + esc(fmt(a)) + '</b><br/>' +
+        esc(currentName) + '：<b>' + esc(fmt(b)) + '</b><br/>' +
+        '变化量：<b style="color:' + directionColor(a,b) + '">' + esc(signed(b-a)) + '</b></div>';
+    }},
+  graphic: {elements: [
+    ...retryGraphic,
+    {type: 'rect', left: 30, top: 17, silent: true, shape: {width: 19, height: 4}, style: {fill: C.accent}},
+    {type: 'text', left: 31, top: 86, silent: true, style: {text: '●  ' + setting.negativeLabel, fill: C.left, fontSize: 11}},
+    {type: 'text', right: 31, top: 86, silent: true, style: {text: '●  ' + setting.positiveLabel, fill: C.right, fontSize: 11}},
+    {type: 'text', left: 30, bottom: 35, silent: true, style: {text: '数据来源：' + setting.source + ' · ' + setting.coverage, fill: C.secondary, fontSize: 11}},
+    {type: 'text', left: 30, bottom: 17, silent: true, style: {text: '图表说明：散点颜色表示正负值，轨迹颜色表示变化方向；箭头为样本算术均值变化（非全球加权增长率）。', fill: C.secondary, fontSize: 11}}
+  ]},
+};
+
+// 05 初态和终态是两份不同的配置。
+const initialFrame=frameData(0,0,false);
+const arrowSeries=data=>({id:IDS.arrow,type:'custom',coordinateSystem:'cartesian2d',
+  renderItem:renderArrow,data,encode:{x:[0,1],y:2},silent:true,tooltip:{show:false},z:5,animation:false});
+// 05 个体分析状态与图表内明细面板。仅使用 ECharts graphic，不创建 HTML 控件。
+const byName=new Map(rows.map(r=>[r.name,r]));
+const detail={open:!!setting.showDetailPanel, selected:new Set(), page:0,
+  sort:['name','previous','current','change'].includes(setting.detailSortBy)?setting.detailSortBy:'change',
+  descending:!!setting.detailSortDescending, query:String(setting.detailSearchText||''), prefix:'',
+  indexOpen:false,indexPage:0,phase:'playing'};
+const compareName=(a,b)=>a.localeCompare(b,'zh-CN',{numeric:true});
+const sortValue=(r,key)=>key==='previous'?r.value[0]:key==='current'?r.value[1]:r.value[1]-r.value[0];
+function orderedRows(){
+  const query=detail.query.trim().toLocaleLowerCase();
+  return rows.filter(r=>(!query||r.name.toLocaleLowerCase().includes(query))&&(!detail.prefix||r.name.startsWith(detail.prefix)))
+    .sort((a,b)=>{const n=detail.sort==='name'?compareName(a.name,b.name):sortValue(a,detail.sort)-sortValue(b,detail.sort);
+      return n*(detail.descending?-1:1)||compareName(a.name,b.name);});
+}
+function layout(chart){
+  const w=chart&&chart.getWidth?chart.getWidth():1000,h=chart&&chart.getHeight?chart.getHeight():650;
+  const pw=Math.max(240,Math.min(Number(setting.detailPanelWidth)||340,w-100));
+  const canOpen=w>=pw+Math.max(250,Number(setting.detailMinChartWidth)||360)+65 && h>=360;
+  const open=detail.open&&canOpen;
+  return {w,h,pw,open,canOpen,right:open?pw+46:48,px:w-pw-20,py:112,ph:Math.max(120,h-197)};
+}
+function updateFinal(chart){
+  if(!chart||chart.isDisposed()||detail.phase!=='final')return;
+  chart.dispatchAction&&chart.dispatchAction({type:'hideTip'});
+  chart.setOption(makeFinalOption(chart),{notMerge:true,lazyUpdate:false});
+}
+function changePanel(fn){const chart=getChart();if(!chart||detail.phase!=='final')return;fn();updateFinal(chart);}
+function selectName(name,fromTable){
+  if(!byName.has(name))return;
+  changePanel(()=>{
+    if(detail.selected.has(name)){detail.selected.delete(name);}
+    else {if(!setting.enableMultiSelect)detail.selected.clear();detail.selected.add(name);}
+    if(!fromTable&&detail.selected.has(name)){
+      detail.prefix='';detail.query='';detail.indexOpen=false;
+      const list=orderedRows(),size=pageSize(layout(getChart()));
+      const i=list.findIndex(r=>r.name===name);if(i>=0)detail.page=Math.floor(i/size);
+    }
+  });
+}
+function resetFocus(){changePanel(()=>detail.selected.clear());}
+function pageSize(l){return Math.max(1,Math.floor((l.ph-118)/Math.max(22,Number(setting.detailRowHeight)||27)));}
+function pageCount(l){return Math.max(1,Math.ceil(orderedRows().length/pageSize(l)));}
+function pageBy(delta){changePanel(()=>{detail.page=clampPage(detail.page+delta,pageCount(layout(getChart())));});}
+function clampPage(p,n){return Math.max(0,Math.min(n-1,p));}
+function sortBy(key){changePanel(()=>{detail.descending=detail.sort===key?!detail.descending:key!=='name';detail.sort=key;detail.page=0;detail.indexOpen=false;});}
+function textEl(x,y,text,opts={}){
+  return {type:'text',silent:true,style:Object.assign({x,y,text:String(text),fill:C.text,font:'12px sans-serif',verticalAlign:'middle'},opts)};
+}
+function rectEl(x,y,width,height,fill,stroke,click){
+  return {type:'rect',shape:{x,y,width,height,r:3},style:{fill,stroke:stroke||'transparent',lineWidth:1},
+    silent:!click,cursor:click?'pointer':'default',onclick:click};
+}
+function buttonEl(x,y,w,h,label,click,active=false){return {type:'group',children:[
+  rectEl(x,y,w,h,active?'#E8F2EE':'#FFFFFF',C.grid,click),
+  textEl(x+w/2,y+h/2,label,{align:'center',font:'11px sans-serif',fill:active?C.right:C.text})]};}
+function panelGraphic(l){
+  const w=l.pw,h=l.ph,rh=Math.max(22,Number(setting.detailRowHeight)||27),size=pageSize(l);
+  const list=orderedRows(),pages=Math.max(1,Math.ceil(list.length/size));detail.page=clampPage(detail.page,pages);
+  const kids=[rectEl(0,0,w,h,'#FFFFFF',C.grid,null),textEl(10,15,'个体变化明细 · '+list.length+'/'+rows.length,{font:'bold 13px sans-serif'}),
+    buttonEl(w-65,4,55,23,'清除选择',resetFocus),
+    buttonEl(10,32,w-76,25,detail.prefix?'名称首字：'+detail.prefix:detail.query?'关键词：'+detail.query:'查找对象 · 名称索引',()=>changePanel(()=>{detail.indexOpen=!detail.indexOpen;detail.indexPage=0;}),detail.indexOpen||!!detail.prefix),
+    buttonEl(w-61,32,51,25,'全部',()=>changePanel(()=>{detail.prefix='';detail.query='';detail.page=0;detail.indexOpen=false;}))];
+  const inner=w-20,nameW=Math.floor(inner*.37),numW=(inner-nameW)/3;
+  const cols=[{key:'name',label:'对象',x:10,w:nameW},{key:'previous',label:previousName,x:10+nameW,w:numW},{key:'current',label:currentName,x:10+nameW+numW,w:numW},{key:'change',label:'变化',x:10+nameW+2*numW,w:numW}];
+  if(detail.indexOpen){
+    // 中文首字索引，无需 DOM 输入框或浏览器 prompt；支持任意语言的首字符。
+    const chars=[...new Set(rows.map(r=>Array.from(r.name)[0]).filter(Boolean))].sort(compareName);
+    const ncol=Math.max(3,Math.floor((w-20)/40)),cellW=(w-20)/ncol;
+    const nrow=Math.max(1,Math.floor((h-112)/29)),cap=ncol*nrow,nPages=Math.max(1,Math.ceil(chars.length/cap));
+    detail.indexPage=clampPage(detail.indexPage,nPages);
+    kids.push(textEl(10,69,'按名称首字查找（点击筛选）',{font:'11px sans-serif',fill:C.secondary}));
+    chars.slice(detail.indexPage*cap,(detail.indexPage+1)*cap).forEach((char,i)=>kids.push(buttonEl(10+(i%ncol)*cellW,81+Math.floor(i/ncol)*29,cellW-4,25,char,()=>changePanel(()=>{detail.prefix=char;detail.query='';detail.page=0;detail.indexOpen=false;}),detail.prefix===char)));
+    kids.push(buttonEl(10,h-29,54,23,'上一页',()=>changePanel(()=>detail.indexPage=clampPage(detail.indexPage-1,nPages))),textEl(w/2,h-17,(detail.indexPage+1)+' / '+nPages,{align:'center',fill:C.secondary}),buttonEl(w-64,h-29,54,23,'下一页',()=>changePanel(()=>detail.indexPage=clampPage(detail.indexPage+1,nPages))));
+  }else{
+    cols.forEach(col=>{const label=col.label+(detail.sort===col.key?(detail.descending?' ▼':' ▲'):'');kids.push(rectEl(col.x,63,col.w,24,'#F1F4F6',null,()=>sortBy(col.key)),textEl(col.key==='name'?col.x+5:col.x+col.w-5,75,label,{align:col.key==='name'?'left':'right',font:'11px sans-serif'}));});
+    list.slice(detail.page*size,(detail.page+1)*size).forEach((r,i)=>{
+      const [a,b]=r.value,d=b-a,y=87+i*rh,selected=detail.selected.has(r.name);
+      kids.push(rectEl(10,y,inner,rh-1,selected?'#E1F0E9':i%2?'#F7F9FA':'#FFFFFF',selected?C.right:null,()=>selectName(r.name,true)),
+        textEl(15,y+rh/2,r.name,{width:nameW-10,overflow:'truncate',ellipsis:'…',font:(selected?'bold ':'')+'12px sans-serif'}),
+        textEl(cols[1].x+numW-5,y+rh/2,fmt(a),{align:'right',font:'11px sans-serif'}),
+        textEl(cols[2].x+numW-5,y+rh/2,fmt(b),{align:'right',font:'11px sans-serif'}),
+        textEl(cols[3].x+numW-5,y+rh/2,(d>0?'▲':d<0?'▼':'')+Math.abs(d).toFixed(1),{align:'right',fill:directionColor(a,b),font:'11px sans-serif'}));
+    });
+    if(!list.length)kids.push(textEl(w/2,107,'没有匹配对象',{align:'center',fill:C.secondary}));
+    kids.push(buttonEl(10,h-29,54,23,'上一页',()=>pageBy(-1)),textEl(w/2,h-17,(detail.page+1)+' / '+pages+' 页 · '+setting.changeUnit,{align:'center',font:'10px sans-serif',fill:C.secondary}),buttonEl(w-64,h-29,54,23,'下一页',()=>pageBy(1)));
+  }
+  return {id:'migration-v07-panel',type:'group',left:l.px,top:l.py,z:100,children:kids};
+}
+function togglePanel(){changePanel(()=>{detail.open=!detail.open;detail.indexOpen=false;});}
+function graphicElements(l){
+  const els=baseOption.graphic.elements.map(el=>el.style&&el.style.text==='●  '+setting.positiveLabel?Object.assign({},el,{right:l.right-17}):el);
+  if(l.canOpen)els.push({id:'migration-v07-toggle',type:'group',right:setting.showRetry?116:30,top:28,z:100,children:[buttonEl(0,0,86,28,l.open?'收起明细':'展开明细',togglePanel)]});
+  if(l.open)els.push(panelGraphic(l));
+  if(detail.selected.size)els.push({id:'migration-v07-reset',type:'group',right:l.canOpen?(setting.showRetry?212:126):(setting.showRetry?116:30),top:28,z:100,children:[buttonEl(0,0,84,23,'恢复整体',resetFocus)]});
+  return els;
+}
+function layoutOption(chart){const l=layout(chart);return Object.assign({},baseOption,{grid:Object.assign({},baseOption.grid,{right:l.right}),graphic:{elements:graphicElements(l)}});}
+function makeReplayOption(chart){
+  return Object.assign({},layoutOption(chart),{series:[
+    {id:IDS.trail,type:'custom',coordinateSystem:'cartesian2d',renderItem:renderTrail,
+      data:initialFrame.trails,encode:{x:[0,1,3],y:2},silent:true,tooltip:{show:false},z:2,animation:false},
+    {id:IDS.points,type:'custom',coordinateSystem:'cartesian2d',renderItem:renderPoint,
+      data:initialFrame.points,encode:{x:3,y:2},z:4,animation:false},
+    arrowSeries(initialFrame.arrow)
+  ]});
+}
+const extremeNames=new Set([...rows].sort((a,b)=>sortValue(a,'change')-sortValue(b,'change')).slice(0,Math.max(0,Math.floor(setting.extremeCount)||0)).map(r=>r.name));
+if(setting.extremeCount>0)[...rows].sort((a,b)=>sortValue(b,'change')-sortValue(a,'change')).slice(0,Math.floor(setting.extremeCount)).forEach(r=>extremeNames.add(r.name));
+function pointLabel(r,selected){
+  const mode=setting.labelMode;
+  if(mode==='none')return {show:false};
+  const show=selected||(!detail.selected.size&&(mode==='all'||mode==='key'&&setting.keyNames.includes(r.name)||mode==='extreme'&&extremeNames.has(r.name)));
+  return {show,position:'top',distance:6,formatter:selected?r.name+'  '+fmt(r.value[0])+' → '+fmt(r.value[1])+'\n'+signed(r.value[1]-r.value[0]):r.name,
+    color:selected?directionColor(r.value[0],r.value[1]):C.text,fontSize:selected?12:10,fontWeight:selected?'bold':'normal',textBorderColor:'#FFFFFF',textBorderWidth:3};
+}
+function renderFocus(params,api){
+  const a=api.value(0),b=api.value(1),y=api.value(2),p=api.coord([a,y]),q=api.coord([b,y]);
+  const color=directionColor(a,b),dx=q[0]-p[0],dir=Math.sign(dx),h=Math.min(9,Math.abs(dx)*.4),kids=[];
+  const shapes=[{x1:p[0],y1:p[1],x2:q[0],y2:q[1]}];
+  if(Math.abs(dx)>5)shapes.push({x1:q[0]-dir*h,y1:q[1]-h*.6,x2:q[0],y2:q[1]},{x1:q[0]-dir*h,y1:q[1]+h*.6,x2:q[0],y2:q[1]});
+  ['#FFFFFF',color].forEach((stroke,i)=>shapes.forEach(shape=>kids.push({type:'line',shape,style:{stroke,lineWidth:i?2:4,lineCap:'round'}})));
+  kids.push({type:'circle',shape:{cx:p[0],cy:p[1],r:setting.pointRadius+1},style:{fill:'#FFFFFF',stroke:pointColor(a),lineWidth:1.7}});
+  return {type:'group',children:kids};
+}
+function makeFinalOption(chart){
+  const has=detail.selected.size>0;
+  return Object.assign({},layoutOption(chart),{series:[
+    {id:IDS.final,type:'scatter',coordinateSystem:'cartesian2d',symbol:'circle',symbolSize:setting.pointRadius*2,
+      data:rows.map(r=>{const selected=detail.selected.has(r.name);return {name:r.name,value:r.value.slice(),symbolSize:selected?setting.pointRadius*2+4:setting.pointRadius*2,
+        itemStyle:{color:has&&!selected?C.neutral:pointColor(r.value[1]),opacity:selected?1:has?setting.focusOtherOpacity:setting.finalPointOpacity,
+          borderColor:selected?'#FFFFFF':'transparent',borderWidth:selected?1.2:0},label:pointLabel(r,selected)};}),
+      encode:{x:1,y:2},z:4,animation:false,labelLayout:{hideOverlap:true},emphasis:{scale:false,itemStyle:{opacity:1,borderColor:'#FFFFFF',borderWidth:1.3}}},
+    {id:IDS.focus,type:'custom',coordinateSystem:'cartesian2d',renderItem:renderFocus,data:[...detail.selected].map(n=>({name:n,value:byName.get(n).value.slice()})),
+      encode:{x:[0,1],y:2},z:3,silent:true,tooltip:{show:false},animation:false},
+    arrowSeries(has&&!setting.showMeanWhenFocused?[]:frameData(1,1,true).arrow)
+  ]});
+}
+// 点击主图、空白、滚轮；仅注销本案例自己安装的处理器。
+function bindDetailEvents(chart){
+  if(!chart||!chart.on||!chart.getZr)return;
+  const zr=chart.getZr(),key='__migrationDetailV07',old=chart[key];
+  if(old){chart.off('click',old.click);zr.off('click',old.blank);zr.off('mousewheel',old.wheel);chart.off('finished',old.resize);}
+  const click=p=>{if(detail.phase==='final'&&p.seriesId===IDS.final)selectName(p.name,false);};
+  const blank=e=>{if(!e.target&&detail.phase==='final'&&detail.selected.size)resetFocus();};
+  const wheel=e=>{const l=layout(chart),x=e.offsetX,y=e.offsetY;if(detail.phase!=='final'||!l.open||detail.indexOpen||x<l.px||x>l.px+l.pw||y<l.py||y>l.py+l.ph)return;
+    const delta=e.wheelDelta||(e.event&&-e.event.deltaY)||0;if(delta){if(e.stop)e.stop();pageBy(delta<0?1:-1);}};
+  let sizeKey=chart.getWidth()+'x'+chart.getHeight();
+  const resize=()=>{const next=chart.getWidth()+'x'+chart.getHeight();if(next===sizeKey)return;sizeKey=next;
+    if(detail.phase==='final')setTimeout(()=>{if(!chart.isDisposed()&&chart[key]&&chart[key].resize===resize&&detail.phase==='final')updateFinal(chart);},0);};
+  chart.on('click',click);zr.on('click',blank);zr.on('mousewheel',wheel);chart.on('finished',resize);chart[key]={click,blank,wheel,resize};
+}
+function startPlayback(chart){
+  cancelPlayback(chart);
+  detail.phase='playing';
+  const state={timer:null,start:Date.now()};
+  chart[playbackKey]=state;
+  const delay=1000/Math.max(1,Math.min(60,Number(setting.frameRate)||30));
+  function tick(){
+    if(chart.isDisposed() || chart[playbackKey]!==state) return;
+    // 若当前图表已被替换，不再更新旧案例。
+    const active=chart.getOption();
+    if(!active || !active.series || !active.series.some(s=>s.id===IDS.points)) {cancelPlayback(chart);return;}
+    const elapsed=Date.now()-state.start;
+    if(elapsed>=duration){
+      // 最后一帧不是动画属性，而是全新的静态图表；不残留起点或轨迹。
+      state.timer=null;
+      detail.phase='final';
+      chart[playbackKey]=null;
+      chart.setOption(makeFinalOption(chart),{notMerge:true,lazyUpdate:false});
+      return;
+    }
+    if(elapsed>=initialHold){
+      const t=clamp((elapsed-initialHold)/moveDuration);
+      const retract=t<1?0:(settleDuration?clamp((elapsed-initialHold-moveDuration)/settleDuration):1);
+      const f=frameData(ease(t),ease(retract),false);
+      chart.setOption({series:[{id:IDS.trail,data:f.trails},{id:IDS.points,data:f.points},{id:IDS.arrow,data:f.arrow}]},
+        {lazyUpdate:false});
+    }
+    state.timer=setTimeout(tick,delay);
+  }
+  state.timer=setTimeout(tick,delay);
+}
+// 编辑器先应用 option，再启动帧驱动。宿主未提供实例时至少显示真实静态终态。
+const initialChart=getChart();
+detail.phase=initialChart?'playing':'final';
+option=initialChart?makeReplayOption(initialChart):makeFinalOption(null);
+if(initialChart){
+  cancelPlayback(initialChart);
+  bindDetailEvents(initialChart);
+  const pending={timer:null};
+  initialChart[playbackKey]=pending;
+  pending.timer=setTimeout(()=>{
+    if(!initialChart.isDisposed() && initialChart[playbackKey]===pending) startPlayback(initialChart);
+  },0);
+}

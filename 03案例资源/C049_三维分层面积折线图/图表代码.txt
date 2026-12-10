@@ -1,0 +1,370 @@
+﻿/* ECharts for Power BI / 三维分层面积折线图 / ECharts GL / V8
+ * 请在支持 GL 的编辑器中使用 Canvas 渲染器；SVG 不支持本例 WebGL 绘制。
+ * 数据：1953—2020 七次全国人口普查年龄明细表，男女合计，单位人。
+ * 1953/1964/1982/1990：维基百科对应的全国人口普查条目中的年龄金字塔数表（转录自普查资料）；
+ * https://zh.wikipedia.org/wiki/中华人民共和国第一次全国人口普查 （第二、三、四次同名条目）
+ * 2000/2010/2020：中国人口地图集（China Population Atlas）普查年龄表：
+ * https://chinacensus.org/en/census/china-221/
+ * 2000年0-4岁另核对国家统计局：https://www.stats.gov.cn/english/Statisticaldata/yearlydata/YB2002e/htm/D0405e.htm
+ * 各年以所列年龄明细的合计为分母，并非普查公报总人口；早期表不含现役军人，1953还排除年龄不详者；各年覆盖口径有差异。
+ * 2020/2010/2000将0岁和1-4岁合并；所有年份85岁及以上合并。未使用插值或预测。
+ * 需要宿主已加载 ECharts GL。直接复制至官方 GL 编辑器 JS 区域。
+ */
+// ===== 01 输入字段（平行一维数组） =====
+var demoYears = [
+  1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953, 1953,
+  1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964, 1964,
+  1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982, 1982,
+  1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990,
+  2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000,
+  2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010, 2010,
+  2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020, 2020
+];
+var demoAgeGroups = [
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+",
+  "0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80-84", "85+"
+];
+var demoPopulation = [
+  89275126, 62775537, 53790234, 51726787, 46324595, 42316003, 38086610, 36281374, 31654941, 28760397, 24356677, 20560034, 16500186, 11775245, 7815815, 3592488, 1428437, 426272,
+  100141956, 94177434, 86351645, 62115488, 50820751, 50395408, 46706090, 41169912, 35645215, 30852836, 26505382, 22568247, 17671454, 11635116, 7378249, 3757366, 1439185, 373418,
+  94704361, 110735871, 131810957, 125366344, 74363020, 92563882, 72958237, 54221629, 48437943, 47403331, 40815501, 33894327, 27362204, 21260370, 14348045, 8617043, 3704605, 1345486,
+  116438419, 99336743, 97226692, 120158421, 125761174, 104267525, 83875707, 86351812, 63707664, 49087941, 45619559, 41709335, 33976254, 26332520, 18050580, 10933924, 5352690, 2323678,
+  68978374, 90152587, 125396633, 103031165, 94573174, 117602265, 127314298, 109147295, 81242945, 85521045, 63304200, 46370375, 41703848, 34780460, 25574149, 15928330, 7989158, 4001925,
+  75532610, 70881549, 74908462, 99889114, 127412518, 101013852, 97138203, 118025959, 124753964, 105594553, 78753171, 81312474, 58667282, 41113282, 32972397, 23852133, 13373198, 7616148,
+  77883888, 90244056, 85255994, 72684140, 74941675, 91847332, 124145190, 99012932, 92955330, 114224887, 121164296, 101400786, 73382938, 74005560, 49590036, 31238849, 20382878, 15417957
+];
+
+// ===== 02 用户配置 =====
+var setting = {
+  title: '中国人口正在如何变老？',
+  subtitle: '中国人口年龄结构的历史演变',
+  source: '历次全国人口普查年龄明细（维基百科、China Population Atlas 转录）',
+  powerBISource: 'Power BI 当前筛选数据（请修改为实际来源）',
+  demoNotice: '七次人口普查',
+  displayMode: 'share', // share: 占比；count: 人口（万人）
+  showPeak: true, peakLabelMode: 'ends', // all: 全部；ends: 首末；none: 隐藏文字（保留峰值点）
+  showPoints: true, showFindings: true, showLegend: true, showFill: true, panelInitiallyCollapsed: false,
+  fillOpacity: 0.36, lineWidth: 3.0, pointSize: 6, peakSize: 9,
+  palette: ['#285CA8','#267DBA','#239BC4','#2FB8BE','#4CC7AD','#79D598','#B5DD65','#E0E94B'],
+  textColor: '#263238', mutedColor: '#8493A2', gridColor: '#E5E9ED', accent: '#D9544D',
+  layout: {left: 42, plotLeft: 70, top: 145, bottom: 65, right: 28, panelWidth: 288, panelGap: 20, panelTop: 141, panelMinWidth: 900, collapsedWidth: 112, legendTop: 81, ageKeyTop: 108, toggleInset: 10, toggleHeight: 30, panelHeight: 402, collapsedFitMargin: 1.06, maxExpandedBoxRatio: 1.48},
+  camera: {alpha: 36, beta: 22, distance: 200, boxWidth: 190, boxDepth: 180, boxHeight: 65, projection: 'orthographic', orthographicSize: 150, fitMargin: 1.16},
+  youthUpperAge: 14, olderLowerAge: 65, ageLabelEvery: 2, showAxisPointer: true,
+  ageZones: {show: true, showDividers: true, showFloor: true, interactive: true,
+    names: ['少儿人口','15–64岁人口','老年人口'], colors: ['#239263','#8493A2','#D9544D'],
+    dividerOpacity: 0.045, dividerEdgeOpacity: 0.42, floorOpacity: 0.18,
+    focusedFloorOpacity: 0.40, dimOpacity: 0.18, focusFillOpacity: 0.48},
+  strictFiveYearGroups: true // 非五岁分组时可关闭，但右侧年龄段结论仅在分界可精确加总时显示
+};
+
+// ===== 03 数据读取与校验 =====
+var hasBI = typeof dataArr !== 'undefined' && dataArr && Array.isArray(dataArr.dataObjects);
+function getField(i){var f=dataArr.dataObjects[i];if(!f||!Array.isArray(f.values))throw new Error('请按 年份、年龄组、人口（人） 顺序绑定三个字段');return f.values;}
+var years=hasBI?getField(0):demoYears;
+var ageGroups=hasBI?getField(1):demoAgeGroups;
+var population=hasBI?getField(2):demoPopulation;
+if(years.length!==ageGroups.length||years.length!==population.length)throw new Error('三个数组长度必须相等');
+function parseAge(v){var t=String(v).trim().replace(/岁|\s/g,'').replace(/[–—－~～至]/g,'-').replace(/及以上|以上/g,'+');var m=t.match(/^(\d+)(?:-(\d+)|(\+))?$/);if(!m)return null;var a=+m[1],b=m[3]?Infinity:(m[2]===undefined?a:+m[2]);return b<a?null:{start:a,end:b,label:b===Infinity?a+'+':a+'-'+b};}
+function num(v){if(v===null||v===undefined||String(v).trim()==='')return NaN;return Number(String(v).replace(/[,，\s]/g,''));}
+var agesMap=Object.create(null), groupsMap=Object.create(null), bad=0;
+for(var i=0;i<years.length;i++){
+  var year=num(years[i]), age=parseAge(ageGroups[i]), count=num(population[i]);
+  if(!Number.isInteger(year)||!age||!isFinite(count)||count<0){bad++;continue;}
+  if(agesMap[age.start]&&agesMap[age.start].end!==age.end)throw new Error('同一年龄起点存在不一致的分组边界');
+  agesMap[age.start]=age;
+  var g=groupsMap[year]||(groupsMap[year]={year:year,counts:Object.create(null)});
+  if(Object.prototype.hasOwnProperty.call(g.counts,age.start))throw new Error('年份和年龄组重复：'+year+' / '+age.label+'；请先汇总为唯一行');
+  g.counts[age.start]=count;
+}
+if(bad)throw new Error('存在 '+bad+' 条无效记录，请检查年份、年龄组和人口数');
+var ages=Object.keys(agesMap).map(function(k){return agesMap[k];}).sort(function(a,b){return a.start-b.start;});
+var groups=Object.keys(groupsMap).map(function(k){return groupsMap[k];}).sort(function(a,b){return a.year-b.year;});
+if(!ages.length||!groups.length)throw new Error('没有有效人口数据');
+if(ages.length<2)throw new Error('至少需要两个年龄组');
+if(setting.strictFiveYearGroups){
+  if(ages[0].start!==0||ages[ages.length-1].end!==Infinity)throw new Error('需要从0岁开始且以开放年龄组结束的完整年龄分布');
+  ages.forEach(function(a,j){if(a.start!==j*5||(j<ages.length-1&&a.end!==a.start+4))throw new Error('年龄组需连续且为五岁分组（最后一组可为开放组）');});
+}
+function pct(v){return v.toFixed(1)+'%';}
+function fmt(v,d){return Number(v).toLocaleString('zh-CN',{maximumFractionDigits:d||0});}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+var isShare=setting.displayMode!=='count';
+function bandShare(g,lo,hi){
+  var v=0,covered=lo;for(var j=0;j<ages.length;j++){var a=ages[j];if(a.end<lo||a.start>hi)continue;if(a.start<lo||a.end>hi||a.start!==covered)return null;v+=g.counts[a.start];covered=a.end===Infinity?Infinity:a.end+1;}
+  return covered===(hi===Infinity?Infinity:hi+1)?100*v/g.total:null;
+}
+groups.forEach(function(g,index){
+  var total=0;ages.forEach(function(a){if(!Object.prototype.hasOwnProperty.call(g.counts,a.start))throw new Error(g.year+'年缺少年龄组 '+a.label+'；不能按缺失值为0处理');total+=g.counts[a.start];});
+  if(total<=0)throw new Error(g.year+'年人口总数为0');g.total=total;g.index=index;
+  g.points=ages.map(function(a,j){var n=g.counts[a.start],share=100*n/total;return {x:j,y:index,z:isShare?share:n/10000,year:g.year,age:a.label,count:n,share:share};});
+  // 开放年龄组可能合并多个5岁段，因此不参与峰值比较
+  g.peak=g.points.filter(function(p,j){return ages[j].end!==Infinity;}).reduce(function(a,b){return b.z>a.z?b:a;});
+  g.youth=bandShare(g,0,setting.youthUpperAge);g.middle=bandShare(g,setting.youthUpperAge+1,setting.olderLowerAge-1);g.older=bandShare(g,setting.olderLowerAge,Infinity);
+});
+function rgb(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function colorAt(t){var p=setting.palette, f=Math.max(0,Math.min(1,t))*(p.length-1),a=Math.floor(f),b=Math.min(a+1,p.length-1),r=rgb(p[a]),s=rgb(p[b]);return '#'+r.map(function(v,i){return Math.round(v+(s[i]-v)*(f-a)).toString(16).padStart(2,'0');}).join('');}
+groups.forEach(function(g,i){g.color=colorAt(groups.length===1?0.5:i/(groups.length-1));});
+var first=groups[0],last=groups[groups.length-1];
+var maxZ=Math.max.apply(null,groups.map(function(g){return Math.max.apply(null,g.points.map(function(p){return p.z;}));}));
+var rough=maxZ/5,power=Math.pow(10,Math.floor(Math.log10(rough))),norm=rough/power;
+var step=(norm<=1?1:norm<=2?2:norm<=2.5?2.5:norm<=5?5:10)*power;
+var zMax=Math.ceil(maxZ*1.13/step)*step;
+function findChart(element,event){
+  if(typeof myChart!=='undefined'&&myChart&&typeof myChart.setOption==='function')return myChart;
+  if(typeof chart!=='undefined'&&chart&&typeof chart.setOption==='function')return chart;
+  if(typeof echartsInstance!=='undefined'&&echartsInstance&&typeof echartsInstance.setOption==='function')return echartsInstance;
+  if(typeof echarts==='undefined'||typeof echarts.getInstanceByDom!=='function')return null;
+  var n=element||(event&&event.target),zr=null;
+  while(n){zr=n.__zr||n._zr;if(zr)break;n=n.parent;}
+  if(!zr||!zr.painter||typeof zr.painter.getViewportRoot!=='function')return null;
+  var dom=zr.painter.getViewportRoot();
+  while(dom){var instance=echarts.getInstanceByDom(dom);if(instance)return instance;dom=dom.parentNode;}
+  return null;
+}
+var activeChart=findChart();
+var chartWidth=activeChart&&typeof activeChart.getWidth==='function'?activeChart.getWidth():1200;
+var chartHeight=activeChart&&typeof activeChart.getHeight==='function'?activeChart.getHeight():650;
+var panelCollapsed=setting.panelInitiallyCollapsed||chartWidth<setting.layout.panelMinWidth;
+var showPanel=setting.showFindings;
+// 悬浮面板不参与图形本身的绘制；只在展开且宽度足够时预留右边距。
+function panelGeometry(){
+  var l=setting.layout,w=l.panelWidth,h=l.panelHeight;
+  var scale=Math.min(1,Math.max(.45,(chartHeight-l.panelTop-22)/h),Math.max(.45,(chartWidth-2*l.right)/w));
+  return {left:Math.max(0,chartWidth-l.right-w*scale),top:l.panelTop,scale:scale,width:w*scale};
+}
+function expandedReserve(){return showPanel&&chartWidth>=setting.layout.panelMinWidth?setting.layout.right+Math.ceil(panelGeometry().width)+setting.layout.panelGap:setting.layout.right;}
+function panelReserve(){return panelCollapsed?setting.layout.right:expandedReserve();}
+function viewport(){return {left:setting.layout.plotLeft,top:setting.layout.top,width:Math.max(120,chartWidth-setting.layout.plotLeft-panelReserve()),height:Math.max(120,chartHeight-setting.layout.top-setting.layout.bottom)};}
+// 宽画布中适度拉长年龄轴，避免正交视野受高度限制、只移动主图却不放大。
+function boxWidthFor(v){var base=Math.max(120,chartWidth-setting.layout.plotLeft-expandedReserve());return setting.camera.boxWidth*(panelCollapsed&&showPanel?Math.min(setting.layout.maxExpandedBoxRatio,Math.max(1,v.width/base)):1);}
+function fitSize(v,boxWidth,vc){var c=setting.camera, a=(vc&&isFinite(vc.alpha)?vc.alpha:c.alpha)*Math.PI/180,b=(vc&&isFinite(vc.beta)?vc.beta:c.beta)*Math.PI/180;
+  var w=boxWidth*Math.abs(Math.cos(b))+c.boxDepth*Math.abs(Math.sin(b));
+  var h=c.boxHeight*Math.abs(Math.cos(a))+(boxWidth*Math.abs(Math.sin(b))+c.boxDepth*Math.abs(Math.cos(b)))*Math.abs(Math.sin(a));
+  var margin=panelCollapsed&&showPanel?setting.layout.collapsedFitMargin:c.fitMargin;
+  return Math.max(c.orthographicSize,h*margin,w*margin*v.height/v.width);
+}
+var plotRight=panelReserve(),viewportSize=viewport(),currentBoxWidth=boxWidthFor(viewportSize);
+var currentFit=fitSize(viewportSize,currentBoxWidth),layoutBusy=false,layoutScheduled=false;
+var rendererType=activeChart&&activeChart.getZr&&activeChart.getZr().painter&&activeChart.getZr().painter.getType?activeChart.getZr().painter.getType():null;
+var glKnownMissing=false;
+// 仅当宿主确实公开组件注册查询时才检测，不能把未知版本误判为未加载。
+if(typeof echarts!=='undefined'&&echarts.ComponentModel&&typeof echarts.ComponentModel.hasClass==='function'){
+  glKnownMissing=!echarts.ComponentModel.hasClass('grid3D');
+}
+var rendererWarning=rendererType==='svg'?'当前为 SVG 渲染模式，请切换 Canvas 后重新运行。':glKnownMissing?'未检测到 ECharts GL，请在 GL 示例编辑器或已加载 GL 的视觉对象中运行。':'';
+var ageNames=ages.map(function(a){return a.label;});
+var yearNames=groups.map(function(g){return String(g.year);});
+var series=[];
+function item(p){return {value:[p.x,p.y,p.z],year:p.year,age:p.age,count:p.count,share:p.share};}
+// ===== 04 三维年龄区间与年份幕面 =====
+// 分界位于相邻年龄组中心的中点，不将5岁组内部虚构为真实数据。
+var bands=[{lo:0,hi:setting.youthUpperAge,range:'0–'+setting.youthUpperAge+'岁',field:'youth'},
+ {lo:setting.youthUpperAge+1,hi:setting.olderLowerAge-1,range:(setting.youthUpperAge+1)+'–'+(setting.olderLowerAge-1)+'岁',field:'middle'},
+ {lo:setting.olderLowerAge,hi:Infinity,range:setting.olderLowerAge+'岁及以上',field:'older'}];
+var bandGeometryValid=true;
+function bandIndex(a){for(var k=0;k<bands.length;k++){if(a.start>=bands[k].lo&&a.end<=bands[k].hi)return k;}return -1;}
+bands.forEach(function(b,k){b.name=setting.ageZones.names[k];if(k===1)b.name=b.range+'人口';b.color=setting.ageZones.colors[k];b.indices=[];});
+ages.forEach(function(a,i){var k=bandIndex(a);if(k<0)bandGeometryValid=false;else bands[k].indices.push(i);});
+bands.forEach(function(b){if(!b.indices.length){bandGeometryValid=false;return;}b.left=b.indices[0]===0?0:b.indices[0]-.5;b.right=b.indices[b.indices.length-1]===ages.length-1?ages.length-1:b.indices[b.indices.length-1]+.5;});
+var useZones=setting.ageZones.show&&bandGeometryValid&&bands.every(function(b){return groups.every(function(g){return g[b.field]!==null;});});
+var focusBand=-1, focusSeries=[], floorY=useZones&&setting.ageZones.showFloor?-1:0;
+var yEnd=Math.max(1,groups.length-1);
+function rememberFocus(s,k,kind){if(useZones&&k>=0)focusSeries.push({id:s.id,band:k,kind:kind});series.push(s);}
+function segmentPositions(l,r){var a=[l];for(var j=Math.floor(l)+1;j<r;j++)a.push(j);if(r>l)a.push(r);return a;}
+groups.forEach(function(g){
+  var pts=g.points, name=String(g.year)+'年', end=pts.length-1;
+  function interpolate(u){var a=Math.min(end,Math.max(0,Math.floor(u))),b=Math.min(end,a+1);return pts[a].z+(pts[b].z-pts[a].z)*(u-a);}
+  // surface 网格使用0..N整数索引，保证半整数边界也能精确包含所有真实年龄节点。
+  var parts=useZones?bands.map(function(b,k){return {l:b.left,r:b.right,k:k,indices:b.indices};}):[{l:0,r:end,k:-1,indices:pts.map(function(p,i){return i;})}];
+  parts.forEach(function(part){
+    var xs=segmentPositions(part.l,part.r),suffix=g.year+'_'+part.k;
+    if(setting.showFill&&xs.length>1)rememberFocus({zlevel:10,grid3DIndex:0,id:'surface_'+suffix,name:name,type:'surface',coordinateSystem:'cartesian3D',parametric:true,silent:false,animation:false,shading:'color',wireframe:{show:false},tooltip:{show:true},itemStyle:{color:g.color,opacity:setting.fillOpacity},parametricEquation:{u:{min:0,max:xs.length-1,step:1},v:{min:0,max:1,step:1},x:function(u,v){return xs[Math.round(u)];},y:function(){return g.index;},z:function(u,v){return interpolate(xs[Math.round(u)])*v;}}},part.k,'area');
+    if(xs.length>1)rememberFocus({zlevel:10,grid3DIndex:0,id:'line_'+suffix,name:name,type:'line3D',coordinateSystem:'cartesian3D',silent:false,animation:false,data:xs.map(function(x){return Number.isInteger(x)?item(pts[x]):{value:[x,g.index,interpolate(x)]};}),itemStyle:{color:g.color},lineStyle:{color:g.color,width:setting.lineWidth,opacity:1}},part.k,'line');
+    rememberFocus({zlevel:10,grid3DIndex:0,id:'points_'+suffix,name:name,type:'scatter3D',coordinateSystem:'cartesian3D',symbol:'circle',symbolSize:setting.pointSize,itemStyle:{color:g.color,opacity:setting.showPoints?0.85:0.02},data:part.indices.map(function(i){return item(pts[i]);}),label:{show:false},emphasis:{itemStyle:{opacity:1},label:{show:false}}},part.k,'points');
+  });
+  if(setting.showPeak){var peak=g.peak;rememberFocus({zlevel:10,grid3DIndex:0,id:'peak_'+g.year,name:name,type:'scatter3D',coordinateSystem:'cartesian3D',symbol:'circle',symbolSize:setting.peakSize,data:[item(peak)],itemStyle:{color:g.color,opacity:1},label:{show:setting.peakLabelMode==='all'||(setting.peakLabelMode==='ends'&&(g.index===0||g.index===groups.length-1)),distance:9,position:'top',formatter:function(){return g.year+'年 · '+peak.age+'岁\n'+(isShare?pct(peak.share):fmt(peak.count/10000,1)+'万人');},textStyle:{color:setting.textColor,fontSize:11,backgroundColor:'rgba(255,255,255,0.9)',padding:[4,6],borderRadius:3}},emphasis:{label:{show:setting.peakLabelMode!=='none'}}},bandIndex(ages[peak.x]),'peak');}
+});
+function zoneSurface(id,color,opacity,fx,fy,fz){return {id:id,name:id,zlevel:10,grid3DIndex:0,type:'surface',coordinateSystem:'cartesian3D',parametric:true,silent:true,animation:false,shading:'color',wireframe:{show:false},tooltip:{show:false},itemStyle:{color:color,opacity:opacity},parametricEquation:{u:{min:0,max:1,step:1},v:{min:0,max:1,step:1},x:fx,y:fy,z:fz}};}
+if(useZones){
+  if(setting.ageZones.showDividers)bands.slice(0,2).forEach(function(b,k){var x=b.right;
+    series.push(zoneSurface('age_divider_'+k,'#8493A2',setting.ageZones.dividerOpacity,function(){return x;},function(u){return u*yEnd;},function(u,v){return v*zMax;}));
+    series.push({id:'age_divider_edge_'+k,name:'age_divider_edge_'+k,type:'line3D',coordinateSystem:'cartesian3D',grid3DIndex:0,zlevel:10,silent:true,tooltip:{show:false},data:[[x,0,0],[x,0,zMax],[x,yEnd,zMax],[x,yEnd,0]],lineStyle:{color:'#8493A2',width:1,opacity:setting.ageZones.dividerEdgeOpacity}});
+  });
+  if(setting.ageZones.showFloor)bands.forEach(function(b,k){
+    rememberFocus(zoneSurface('age_floor_'+k,b.color,setting.ageZones.floorOpacity,function(u){return b.left+(b.right-b.left)*u;},function(u,v){return -.92+.72*v;},function(){return zMax*.002;}),k,'floor');
+    series.push({id:'age_floor_label_'+k,name:'age_floor_label_'+k,type:'scatter3D',coordinateSystem:'cartesian3D',grid3DIndex:0,zlevel:10,silent:true,tooltip:{show:false},symbolSize:3,itemStyle:{color:b.color,opacity:1},data:[[(b.left+b.right)/2,-.57,zMax*.025]],label:{show:true,position:'top',distance:3,formatter:function(){return k===0?'少儿 '+b.range:k===1?b.range:'老年 '+b.range;},textStyle:{color:setting.textColor,fontSize:10,fontWeight:'bold',backgroundColor:'rgba(255,255,255,.84)',padding:[2,3],borderRadius:2}},emphasis:{label:{show:false}}});
+  });
+}
+// ===== 05 右侧年龄构成对比及面板交互 =====
+function text(x,y,s,size,color,bold){return {type:'text',silent:true,x:x,y:y,style:{text:s,fill:color,font:(bold?'bold ':'')+size+'px Microsoft YaHei, Arial, sans-serif',lineHeight:size+4,verticalAlign:'top'}};}
+function rightText(x,y,s,size,color,bold){var o=text(x,y,s,size,color,bold);o.style.align='right';return o;}
+function refreshNode(el){if(!el)return;if(typeof el.markRedraw==='function')el.markRedraw();else if(typeof el.dirty==='function')el.dirty();}
+function styleNode(el,style){if(!el)return;if(typeof el.setStyle==='function')el.setStyle(style);else if(el.style)Object.assign(el.style,style);refreshNode(el);}
+function nodeNamed(root,name){if(!root)return null;if(root.name===name)return root;if(typeof root.children==='function'){var a=root.children();for(var i=0;i<a.length;i++){var t=nodeNamed(a[i],name);if(t)return t;}}else if(typeof root.childAt==='function'&&typeof root.childCount==='function'){for(var j=0;j<root.childCount();j++){var q=nodeNamed(root.childAt(j),name);if(q)return q;}}return null;}
+function parentNamed(el,name){for(var n=el;n;n=n.parent){if(n.name===name)return n;}return null;}
+function getPanelRoot(el,event){var node=event&&event.target?event.target:el;return parentNamed(node,'population_findings_root')||parentNamed(el,'population_findings_root');}
+function repaint(el){refreshNode(el);var zr=el&&el.__zr;if(zr&&typeof zr.refresh==='function')zr.refresh();}
+function livePanelRoot(target,fallback){var zr=target&&target.getZr&&target.getZr(),roots=zr&&zr.storage&&zr.storage.getRoots&&zr.storage.getRoots();if(roots){for(var i=0;i<roots.length;i++){var root=nodeNamed(roots[i],'population_findings_root');if(root)return root;}}return fallback||null;}
+// 面板根组只含正文，控制按钮是独立的顶层 graphic 元素。
+function syncPanel(root){if(!root)return;root.ignore=panelCollapsed;refreshNode(root);if(!panelCollapsed)paintFocus(root);repaint(root);}
+function cameraSnapshot(target){var opt=target&&target.getOption&&target.getOption(),g=opt&&opt.grid3D;g=Array.isArray(g)?g[0]:g;return g&&g.viewControl||{};}
+function readDimensions(target){if(target&&typeof target.getWidth==='function')chartWidth=target.getWidth();if(target&&typeof target.getHeight==='function')chartHeight=target.getHeight();}
+function applyLayout(target,fallback,resizePanel){
+  if(!target||layoutBusy||typeof target.setOption!=='function')return;
+  layoutBusy=true;
+  try{
+    var oldCam=cameraSnapshot(target),oldBase=currentFit;
+    // 保留当前观察方向和相对于自动适配视野的缩放比例。
+    var zoom=isFinite(oldCam.orthographicSize)&&oldCam.orthographicSize>0?oldCam.orthographicSize/oldBase:1;
+    var priorWidth=chartWidth,priorHeight=chartHeight;readDimensions(target);resizePanel=resizePanel||priorWidth!==chartWidth||priorHeight!==chartHeight;plotRight=panelReserve();viewportSize=viewport();currentBoxWidth=boxWidthFor(viewportSize);
+    currentFit=fitSize(viewportSize,currentBoxWidth,oldCam);
+    var vc={orthographicSize:Math.max(70,Math.min(500,currentFit*zoom))};
+    ['alpha','beta','distance','center'].forEach(function(k){if(oldCam[k]!==undefined)vc[k]=oldCam[k];});
+    var patch={}; // 顶部图例使用固定画布边距，不随面板状态跳动。
+    if(!rendererWarning)patch.grid3D={id:'population_grid3d',left:viewportSize.left,top:viewportSize.top,width:viewportSize.width,height:viewportSize.height,boxWidth:currentBoxWidth,viewControl:vc};
+    // 每次状态变化都通过公开 graphic 配置提交面板显隐和独立按钮。
+    // 按钮独立于面板，但视觉上与面板标题同一行。
+    if(showPanel){var m=panelGeometry();patch.graphic={elements:[{id:'population_findings',type:'group',ignore:panelCollapsed,left:m.left,top:m.top,scaleX:m.scale,scaleY:m.scale}].concat(buildToggleButton())};}
+    // 不替换整个 option，不重置系列、legend.selected 或分区高亮。
+    target.setOption(patch);
+    syncPanel(livePanelRoot(target,null));
+  }finally{layoutBusy=false;}
+}
+var resizeBoundTarget=null;
+function bindResize(target){
+  if(!target||typeof target.on!=='function'||typeof target.off!=='function')return;
+  var key='__populationResize';if(resizeBoundTarget===target)return;resizeBoundTarget=target;
+  if(target[key])target.off('finished',target[key]);target[key]=onFinished;target.on('finished',onFinished);
+  function onFinished(){
+    if(layoutBusy||layoutScheduled||typeof target.getWidth!=='function'||typeof target.getHeight!=='function')return;
+    if(chartWidth===target.getWidth()&&chartHeight===target.getHeight())return;
+    if(typeof setTimeout!=='function')return;
+    layoutScheduled=true;setTimeout(function(){layoutScheduled=false;if(target[key]!==onFinished||(target.isDisposed&&target.isDisposed()))return;applyLayout(target,null,true);},0);
+  }
+}
+function togglePanel(el,event){
+  // 不要求点击元素位于面板内部，不依赖隐藏元素或旧 ZRender 节点。
+  var target=findChart(el,event)||activeChart;
+  if(!target||layoutBusy||(target.isDisposed&&target.isDisposed()))return;
+  activeChart=target;bindResize(target);
+  panelCollapsed=!panelCollapsed;
+  applyLayout(target,null,false);
+}
+function focusPatches(k){return focusSeries.map(function(s){var dim=k>=0&&s.band!==k,selected=k>=0&&s.band===k;var patch={id:s.id};
+  if(s.kind==='line')patch.lineStyle={opacity:dim?setting.ageZones.dimOpacity:1};
+  else if(s.kind==='area')patch.itemStyle={opacity:dim?setting.fillOpacity*setting.ageZones.dimOpacity:selected?setting.ageZones.focusFillOpacity:setting.fillOpacity};
+  else if(s.kind==='floor')patch.itemStyle={opacity:dim?setting.ageZones.floorOpacity*.45:selected?setting.ageZones.focusedFloorOpacity:setting.ageZones.floorOpacity};
+  else {patch.itemStyle={opacity:dim?setting.ageZones.dimOpacity*(s.kind==='points'?(setting.showPoints ? 0.85 : 0.02):1):s.kind==='points'?(setting.showPoints ? 0.85 : 0.02):1};if(s.kind==='peak'){var original=series.filter(function(v){return v.id===s.id;})[0];patch.label={show:!dim&&original.label.show};}}
+  return patch;});}
+function paintFocus(root){if(!root)return;bands.forEach(function(b,k){var row=nodeNamed(root,'age_row_bg_'+k);styleNode(row,{fill:focusBand===k?'#EEF5F8':'#FFFFFF',stroke:focusBand===k?b.color:'#E5E9ED'});});var tip=nodeNamed(root,'age_focus_tip');styleNode(tip,{text:focusBand<0?'点击年龄组高亮 · 再次点击恢复':'已高亮：'+bands[focusBand].range+' · 再次点击恢复'});repaint(root);}
+function selectAge(k,el,event){if(!useZones||!setting.ageZones.interactive||rendererWarning)return;var target=findChart(el,event)||activeChart;if(!target)return;
+  var next=focusBand===k?-1:k;
+  // 仅合并已有系列样式，不替换 option、legend 或 graphic；原相机配置保留。
+  var root=getPanelRoot(el,event);focusBand=next;target.setOption({series:focusPatches(next)});var zr=target.getZr&&target.getZr(),roots=zr&&zr.storage&&zr.storage.getRoots&&zr.storage.getRoots();if(roots){for(var i=0;i<roots.length;i++){var current=nodeNamed(roots[i],'population_findings_root');if(current){root=current;break;}}}paintFocus(root);
+}
+// 按钮背景与文字各自是独立的顶层 graphic 元素，不使用 textContent。
+// 与面板共享位置计算，不共享 ignore 状态；折叠后入口仍处于原位置。
+function buildToggleButton(){
+  var l=setting.layout,m=panelGeometry(),scale=m.scale,w=(l.collapsedWidth+10)*scale,h=l.toggleHeight*scale;
+  var left=m.left+m.width-l.toggleInset*scale-w,top=m.top+8*scale;
+  var bg={id:'population_findings_toggle',name:'population_findings_toggle',type:'rect',
+    left:left,top:top,zlevel:20,z:1000,ignore:false,invisible:false,silent:false,cursor:'pointer',
+    shape:{x:0,y:0,width:w,height:h,r:5*scale},
+    style:{fill:'#FFFFFF',stroke:'#D9E1E8',lineWidth:1},
+    onmouseover:function(){styleNode(this,{fill:'#EDF3F7',stroke:'#AEBFCB'});},
+    onmouseout:function(){styleNode(this,{fill:'#FFFFFF',stroke:'#D9E1E8'});},
+    onclick:function(e){togglePanel(this,e);}
+  };
+  // 显式普通 text 元素：与面板中已验证可见的文本采用相同配置。
+  // 使用 left/top 布局定位整个文字边界，不依赖宿主是否支持附属 textContent。
+  var label=text(0,0,panelCollapsed?'‹ 展开关键发现':'收起 ›',Math.max(10,Math.round(12*scale)),setting.textColor,false);
+  label.id='population_findings_toggle_text';label.name=label.id;label.zlevel=20;label.z=1001;
+  // ECharts graphic.left 对齐文字包围盒的左端；使用组内居中坐标可避免包围盒偏移。
+  label.x=w/2;label.y=h/2;label.style.align='center';label.style.verticalAlign='middle';
+  // 顶层组的 raw 边界固定为按钮大小；内部普通文本不参与布局。
+  var textGroup={id:'population_findings_toggle_label',name:'population_findings_toggle_label',type:'group',left:left,top:top,width:w,height:h,bounding:'raw',zlevel:20,z:1001,silent:true,ignore:false,children:[label]};
+  return [bg,textGroup];
+}
+function bandRow(b,k,w,y){var a=first[b.field],v=last[b.field],valid=a!==null&&v!==null;var bw=w-24,track=bw-100,clickable=useZones&&setting.ageZones.interactive&&!rendererWarning;
+  var delta=valid?v-a:0,change=(delta>=0?'+':'')+delta.toFixed(1)+' 个百分点';
+  var hit={name:'age_row_bg_'+k,type:'rect',silent:!clickable,cursor:clickable?'pointer':'default',shape:{x:0,y:0,width:bw,height:88,r:5},style:{fill:'#FFFFFF',stroke:'#E5E9ED',lineWidth:1}};
+  if(clickable){hit.onclick=function(e){selectAge(k,this,e);};hit.onmouseover=function(){styleNode(this,{fill:'#F1F6F8',stroke:b.color});};hit.onmouseout=function(){styleNode(this,{fill:focusBand===k?'#EEF5F8':'#FFFFFF',stroke:focusBand===k?b.color:'#E5E9ED'});};}
+  var children=[hit,{type:'circle',silent:true,shape:{cx:11,cy:13,r:4},style:{fill:b.color}},text(21,5,k===1?'中间年龄组（'+b.range+'）':b.name+'（'+b.range+'）',12,setting.textColor,true)];
+  if(valid){children.push(text(10,25,first.year+'年',10,setting.mutedColor,false),text(10,42,last.year+'年',10,setting.mutedColor,false));
+    [[a,'#AEB7C1',29],[v,'#285CA8',46]].forEach(function(q){children.push({type:'rect',silent:true,shape:{x:56,y:q[2],width:track,height:7,r:2},style:{fill:'#F0F2F4'}},{type:'rect',silent:true,shape:{x:56,y:q[2],width:track*Math.max(0,Math.min(100,q[0]))/100,height:7,r:2},style:{fill:q[1]}},rightText(bw-10,q[2]-4,pct(q[0]),11,setting.textColor,true));});
+    children.push(text(10,63,'变化 '+change,11,setting.mutedColor,false));
+  }else children.push(text(10,35,'年龄组边界不足以精确计算',11,setting.mutedColor,false));
+  return {type:'group',x:12,y:y,children:children};}
+var graphics=[{type:'rect',silent:true,shape:{x:setting.layout.left,y:15,width:20,height:4},style:{fill:setting.accent}}];
+function buildPanel(){var w=setting.layout.panelWidth,h=setting.layout.panelHeight,m=panelGeometry();
+  // 明确根组布局尺寸和绝对像素位置，隐藏正文后不依靠透明占位图形保持位置。
+  var root={id:'population_findings',name:'population_findings_root',type:'group',left:m.left,top:m.top,width:w,height:h,bounding:'raw',zlevel:20,z:100,ignore:panelCollapsed,scaleX:m.scale,scaleY:m.scale,children:[]};
+  var body=[{type:'rect',silent:true,shape:{x:0,y:0,width:w,height:h,r:6},style:{fill:'#FFFFFF',stroke:'#E5E9ED',lineWidth:1}},text(12,12,'关键发现',17,setting.textColor,true)];
+  var tip=text(12,43,useZones&&setting.ageZones.interactive?'点击年龄组高亮 · 再次点击恢复':'首末年份年龄构成对比',11,setting.mutedColor,false);tip.name='age_focus_tip';body.push(tip);
+  bands.forEach(function(b,k){body.push(bandRow(b,k,w,64+k*94));});
+  body.push(text(12,348,'04  人口分布峰值年龄组',13,setting.textColor,true),text(12,369,first.year+'年 '+first.peak.age+'岁  →  '+last.year+'年 '+last.peak.age+'岁',12,setting.textColor,false));
+  root.children=body;return root;
+}
+if(showPanel){graphics.push(buildPanel());graphics=graphics.concat(buildToggleButton());}
+// 两组图例统一放在主图上方，分行、左对齐。年份仍是原生可点击图例。
+if(setting.showLegend&&!rendererWarning)graphics.push({id:'population_year_key_caption',type:'group',left:setting.layout.left,top:setting.layout.legendTop+3,silent:true,children:[text(0,0,'普查年份',11,setting.mutedColor,true)]});
+if(useZones&&setting.ageZones.showFloor){
+  var zoneKeys=[text(0,0,'年龄分区',11,setting.mutedColor,true)],zx=68;
+  bands.forEach(function(b,k){
+    var label=k===0?'少儿 '+b.range:k===1?'中间年龄组 '+b.range:'老年 '+b.range;
+    zoneKeys.push({type:'rect',silent:true,shape:{x:zx,y:4,width:12,height:8,r:2},style:{fill:b.color,opacity:.7}},text(zx+17,0,label,11,setting.textColor,false));
+    // 中文按11px、数字/标点按6.5px估算字宽，保留24px组间距。
+    zx+=17+Array.from(label).reduce(function(n,ch){return n+(/[\u2e80-\uffff]/.test(ch)?11:6.5);},0)+24;
+  });
+  graphics.push({id:'population_age_key',type:'group',left:setting.layout.left,top:setting.layout.ageKeyTop,silent:true,children:zoneKeys});
+}
+
+// 数值轴标题固定于绘图区左上方，避免GL视角变化后文字被视口裁切。
+if(!rendererWarning)graphics.push({type:'group',left:setting.layout.plotLeft,top:setting.layout.top+8,silent:true,children:[text(0,0,isShare?'人口占比（%）':'人口数量（万人）',12,setting.textColor,true)]});
+if(rendererWarning)graphics.push({id:'population_gl_warning',type:'group',left:setting.layout.left,top:setting.layout.top+30,zlevel:20,children:[text(0,0,'三维图表无法启动',17,setting.accent,true),text(0,32,rendererWarning,13,setting.textColor,false)]});
+var source=hasBI?setting.powerBISource:setting.source;
+var foot='图表说明：各年以年龄明细合计为分母，口径略有差异；年龄组单位：岁；普查年份等距排列；峰值不含开放年龄组；分区色仅区分年龄类别。';
+graphics.push({type:'group',left:setting.layout.left,bottom:12,silent:true,children:[text(0,0,'数据来源：'+source,10,setting.mutedColor,false),text(0,17,foot,10,setting.mutedColor,false)]});
+function axis(name,min,max,interval,formatter){return {type:'value',name:name,min:min,max:max,interval:interval,nameGap:12,nameTextStyle:{color:setting.textColor,fontSize:12},axisLine:{lineStyle:{color:'#AEB7C1'}},axisLabel:{formatter:formatter,textStyle:{color:setting.textColor,fontSize:11}},axisTick:{show:false},splitLine:{show:true,lineStyle:{color:'#EDF0F3'}},splitArea:{show:false}};}
+// line3D/scatter3D 返回原始业务数据；surface 返回网格顶点坐标。
+// 对面积命中按年份及最近年龄组查回真实人口，绝不把幕面内部高度当真实人口。
+function populationTooltip(p){
+  if(Array.isArray(p))p=p[0];if(!p||/^age_/.test(p.seriesName||''))return '';
+  var d=p.data, v=Array.isArray(p.value)?p.value:(Array.isArray(d)?d:(d&&d.value));
+  var group=null, point=null;
+  if(d&&d.year!==undefined&&d.age!==undefined){
+    group=groupsMap[d.year];if(group)point=group.points.filter(function(q){return q.age===d.age;})[0];
+  }
+  if(!point&&v&&v.length>=2&&isFinite(+v[0])&&isFinite(+v[1])){
+    group=groups[Math.round(+v[1])];if(group)point=group.points[Math.min(ages.length-1,Math.max(0,Math.round(+v[0])))];
+  }
+  if(!point&&p.seriesName){
+    group=groups.filter(function(g){return g.year+'年'===p.seriesName;})[0];
+    if(group&&p.seriesType!=='surface'&&p.dataIndex!=null)point=group.points[p.dataIndex];
+  }
+  if(!point)return '';
+  var tag=p.seriesType==='surface'||(v&&!Number.isInteger(+v[0]))?' <span style="color:#8493A2;font-size:10px">最近年龄组</span>':'';var k=bandIndex(ages[point.x]);var bandText=k>=0?'<div style="color:#8493A2">'+esc(bands[k].name)+' · '+esc(bands[k].range)+'</div>':'';
+  return '<div style="min-width:180px;line-height:23px"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+group.color+';margin-right:7px"></span><b>'+point.year+'年 · '+esc(point.age)+'岁</b>'+tag+bandText+'<div style="border-top:1px solid #E5E9ED;margin-top:4px">人口数量：<b>'+fmt(point.count)+' 人</b></div>人口占比：<b>'+pct(point.share)+'</b></div>';
+}
+option={
+  backgroundColor:'transparent',animation:false,
+  title:{zlevel:20,left:setting.layout.left,top:25,text:setting.title,subtext:setting.subtitle+'（'+first.year+'—'+last.year+'年，'+(isShare?'人口占比':'人口数量')+'）'+(hasBI?'':' · '+setting.demoNotice),textStyle:{fontSize:21,fontWeight:700,color:setting.textColor},subtextStyle:{fontSize:12,color:setting.mutedColor},itemGap:8},
+  legend:{zlevel:20,show:setting.showLegend,type:'scroll',left:setting.layout.left+63,right:setting.layout.right,top:setting.layout.legendTop,itemWidth:12,itemHeight:8,itemGap:14,textStyle:{fontSize:11,color:setting.textColor},data:groups.map(function(g){return {name:g.year+'年',icon:'roundRect',itemStyle:{color:g.color}};}),selectedMode:'multiple'},
+  tooltip:{show:true,trigger:'item',triggerOn:'mousemove|click',confine:true,renderMode:'html',backgroundColor:'#FFFFFF',borderColor:setting.gridColor,borderWidth:1,textStyle:{color:setting.textColor,fontSize:12},padding:[10,13],extraCssText:'box-shadow:0 3px 12px rgba(38,50,56,.12);border-radius:5px;',formatter:populationTooltip},
+  grid3D:{id:'population_grid3d',zlevel:10,show:true,left:viewportSize.left,top:viewportSize.top,width:viewportSize.width,height:viewportSize.height,boxWidth:currentBoxWidth,boxDepth:setting.camera.boxDepth,boxHeight:setting.camera.boxHeight,environment:'#FFFFFF',axisPointer:{show:setting.showAxisPointer,lineStyle:{color:'#8493A2',width:1,opacity:0.65},label:{show:false}},light:{main:{intensity:1,shadow:false},ambient:{intensity:1}},viewControl:{projection:setting.camera.projection,alpha:setting.camera.alpha,beta:setting.camera.beta,distance:setting.camera.distance,orthographicSize:currentFit,minOrthographicSize:70,maxOrthographicSize:500,minDistance:100,maxDistance:600,rotateSensitivity:1.2,zoomSensitivity:1,panSensitivity:1,autoRotate:false}},
+  xAxis3D:axis('',0,ages.length-1,1,function(v){return (v===ages.length-1||(v%setting.ageLabelEvery===0&&ages.length-1-v>=setting.ageLabelEvery))?(ageNames[Math.round(v)]||''):'';}),
+  yAxis3D:axis('年份',floorY,yEnd,1,function(v){return v<0?'':yearNames[Math.round(v)]||'';}),
+  zAxis3D:axis('',0,zMax,step,function(v){return Math.abs(v)<1e-9?'':fmt(v,2)+(isShare?'%':'');}),
+  graphic:{elements:graphics.map(function(g){g.zlevel=20;return g;})},series:series
+};
+
+// 不在 SVG 或已确认未加载 GL 的环境下提交未知三维组件，保留可见诊断。
+if(rendererWarning){delete option.grid3D;delete option.xAxis3D;delete option.yAxis3D;delete option.zAxis3D;option.series=[];option.legend.show=false;}
+
+// 官方编辑器及提供 chart 实例的宿主：尺寸变化时重新布局；首次点击也可绑定。
+if(activeChart)bindResize(activeChart);

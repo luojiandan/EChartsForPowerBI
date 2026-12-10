@@ -1,0 +1,106 @@
+﻿// 普通轻立体柱状图（无断轴）—— ECharts 6 / 官方编辑器
+// 输入字段：电影名称、国内票房（亿元）。数值采用断轴版截图所显示的精度。
+const categories = ['哪吒之魔童闹海', '唐探1900', '南京照相馆', '731', '浪浪山小妖怪', '捕风追影'];
+const values = [154.46, 36.12, 30.17, 19.43, 17.19, 12.66];
+
+// 可修改参数
+const setting = {
+  title: '国产新片票房前六，谁最接近《哪吒》？',
+  subtitle: '2025 年上映的国产新片 | 截至 12 月 31 日 | 国内票房（亿元）',
+  source: '数据来源：《中国电影报》2026 年 1 月 7 日，原表单位为万元',
+  note: '图表说明：Y 轴从 0 起连续显示，未设置断轴；柱顶标注实际票房。',
+  unit: '亿元',
+  decimals: 2,
+  barWidth: 56,
+  barWidthRatio: 0.32,
+  depthX: 10,
+  depthY: 5,
+  grid: { left: 56, right: 12, top: 98, bottom: 95 },
+  colors: {
+    front: '#BFC6CE', side: '#AEB7C1', top: '#D9DEE3',
+    text: '#263238', secondary: '#8493A2', grid: '#E5E9ED', accent: '#D9544D'
+  }
+};
+const c = setting.colors;
+const formatValue = v => Number(v).toFixed(setting.decimals);
+// 根据输入值确定连续刻度，示例数据对应 0～160，每格 20。
+const maxValue = Math.max(0, ...values.filter(v => Number.isFinite(v)));
+const approxStep = (maxValue || 1) / 8;
+const power = Math.pow(10, Math.floor(Math.log10(approxStep)));
+const step = ([1, 2, 2.5, 5, 10].find(n => n * power >= approxStep) || 10) * power;
+let axisMax = Math.ceil(maxValue / step) * step;
+if (axisMax - maxValue < step * 0.15) axisMax += step;
+
+function renderBar(params, api) {
+  const index = api.value(0);
+  const value = api.value(1);
+  if (!Number.isFinite(value) || value < 0) return;
+  const bottom = api.coord([index, 0]);
+  const top = api.coord([index, value]);
+  const band = Math.abs(api.size([1, 0])[0]);
+  const width = Math.min(setting.barWidth, band * setting.barWidthRatio);
+  const dx = Math.min(setting.depthX, width * 0.18);
+  const dy = Math.min(setting.depthY, dx * 0.5);
+  const left = bottom[0] - (width + dx) / 2;
+  const right = left + width;
+  const y0 = bottom[1];
+  const y1 = top[1];
+  const faces = value === 0 ? [] : [
+    { type: 'polygon', shape: { points: [[right,y0],[right+dx,y0-dy],[right+dx,y1-dy],[right,y1]] }, style: { fill: c.side } },
+    { type: 'rect', shape: { x:left, y:y1, width:width, height:Math.max(0,y0-y1) }, style: { fill: c.front } },
+    { type: 'polygon', shape: { points: [[left,y1],[left+dx,y1-dy],[right+dx,y1-dy],[right,y1]] }, style: { fill: c.top } }
+  ];
+  faces.push({ type: 'text', style: {
+    x: bottom[0], y: y1 - dy - 5, text: formatValue(value),
+    align: 'center', verticalAlign: 'bottom', fill: c.text,
+    fontSize: 14, fontWeight: 'bold'
+  }});
+  return { type: 'group', children: faces };
+}
+
+option = {
+  backgroundColor: 'transparent',
+  animation: false,
+  title: {
+    left: 14, top: 16, itemGap: 5,
+    text: setting.title, subtext: setting.subtitle,
+    textStyle: { color: c.text, fontSize: 20, fontWeight: 'bold' },
+    subtextStyle: { color: c.secondary, fontSize: 12 }
+  },
+  graphic: [
+    { type: 'rect', left: 19, top: 8, silent: true, shape: { width: 19, height: 4 }, style: { fill: c.accent } },
+    { type: 'text', left: 19, bottom: 30, silent: true, style: { text: setting.source, fill: c.secondary, fontSize: 11 } },
+    { type: 'text', left: 19, bottom: 11, silent: true, style: { text: setting.note, fill: c.secondary, fontSize: 11 } }
+  ],
+  grid: setting.grid,
+  tooltip: {
+    trigger: 'item', renderMode: 'richText',
+    backgroundColor: '#FFFFFF', borderColor: c.grid, borderWidth: 1,
+    padding: [9,12], confine: true, textStyle: { color: c.text, fontSize: 12 },
+    formatter: p => '{name|' + categories[p.data[0]] + '}\n{label|国内票房}  {value|' + formatValue(p.data[1]) + ' ' + setting.unit + '}',
+    // 富文本样式置于 textStyle 下
+  },
+  xAxis: {
+    type: 'category', data: categories,
+    axisLine: { lineStyle: { color: c.grid } }, axisTick: { show: false },
+    axisLabel: { interval: 0, color: c.text, fontSize: 12, margin: 10,
+      formatter: name => name.length > 7 ? name.slice(0, 4) + '\n' + name.slice(4) : name }
+  },
+  yAxis: {
+    type: 'value', min: 0, max: axisMax, interval: step,
+    axisLine: { show: false }, axisTick: { show: false },
+    axisLabel: { color: c.secondary, fontSize: 12 },
+    splitLine: { show: true, lineStyle: { color: c.grid, type: 'dashed' } }
+  },
+  series: [{
+    name: '国内票房', type: 'custom', coordinateSystem: 'cartesian2d',
+    renderItem: renderBar, dimensions: ['类别', '数值'], encode: { x: 0, y: 1, tooltip: 1 },
+    data: categories.map((_, i) => [i, values[i]]),
+    itemStyle: { color: c.front }, z: 3
+  }]
+};
+option.tooltip.textStyle.rich = {
+  name: { color: c.text, fontSize: 13, fontWeight: 'bold', lineHeight: 24 },
+  label: { color: c.secondary, fontSize: 12, lineHeight: 22 },
+  value: { color: c.text, fontSize: 13, fontWeight: 'bold' }
+};

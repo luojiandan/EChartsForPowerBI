@@ -1,0 +1,172 @@
+﻿// ECharts 6.0+ | 可直接粘贴至官方编辑器的 JS 面板。
+// 数据：《中国电影报》2026-01-07，2025年票房超2000万元国产新片放映信息。
+// https://www.chinafilmnews.cn/UploadFiles/file/20260107/202601071001345370.pdf
+// 参考：https://echarts.apache.org/examples/zh/editor.html?c=bar-breaks-simple
+
+// 1. 每个字段一个数组。Power BI 中可分别替换为 dataArr.dataObjects[i].values。
+// 字段顺序以报表实际绑定为准。原表单位为万元。
+const filmNames = ['哪吒之魔童闹海', '唐探1900', '南京照相馆', '731', '浪浪山小妖怪', '捕风追影'];
+const receiptsWan = [1544614, 361244, 301738, 194296, 171922, 126578];
+
+const setting = {
+  title: '国产新片票房前六，谁最接近《哪吒》？',
+  subtitle: '2025 年上映的国产新片  |  截至 12 月 31 日  |  国内票房（亿元）',
+  source: '数据来源：《中国电影报》2026 年 1 月 7 日，原表单位为万元',
+  unit: '亿元',
+  unitsPerDisplayUnit: 10000,
+  breakStart: 40,
+  breakEnd: 140,
+  column: { maxWidth: 56, categoryGap: '31%', depth: 10, rise: 5 },
+  colors: {
+    bar: '#BFC6CE', barTop: '#D9DEE3', barSide: '#AEB7C1', text: '#263238', secondary: '#8493A2',
+    grid: '#E5E9ED', accent: '#D9544D', white: '#FFFFFF'
+  }
+};
+const colors = setting.colors;
+const breakLayer = 200;
+
+// 2. 仅在断轴范围内没有柱顶、且两侧均有数据时启用折叠。
+if (!filmNames.length || filmNames.length !== receiptsWan.length) {
+  throw new Error('影片和票房字段必须非空，且长度一致。');
+}
+const rows = filmNames.map((film, index) => {
+  const raw = receiptsWan[index];
+  const value = Number(raw);
+  if (film == null || !String(film).trim() || raw == null ||
+      !String(raw).trim() || !Number.isFinite(value) || value < 0) {
+    throw new Error('第 ' + (index + 1) + ' 行影片或票房无效。');
+  }
+  return { film: String(film), value: value / setting.unitsPerDisplayUnit };
+}).sort((a, b) => b.value - a.value);
+
+const amounts = rows.map(row => row.value);
+const start = setting.breakStart;
+const end = setting.breakEnd;
+const useBreak = start > 0 && end > start &&
+  amounts.some(v => v < start) && amounts.some(v => v > end) &&
+  !amounts.some(v => v >= start && v <= end);
+const note = useBreak
+  ? '图表说明：折叠 ' + start + '–' + end + ' 亿元。点锯齿展开，点右上角还原。'
+  : '图表说明：当前使用完整纵轴。柱顶标注实际票房，单位为' + setting.unit + '。';
+
+function footer(text, bottom) {
+  return { type: 'text', left: 18, bottom: bottom, silent: true,
+    style: { text: text, fill: colors.secondary, font: '11px sans-serif' } };
+}
+
+// 柱体正面由原生 bar 绘制。顶面和侧面共用该柱的坐标和宽度。
+function renderColumnFaces(params, api) {
+  const category = api.value(0);
+  const value = api.value(1);
+  if (value === 0) return;
+
+  const top = api.coord([category, value]);
+  const base = api.coord([category, 0]);
+  const column = setting.column;
+  const layout = api.barLayout({
+    count: 1, barMaxWidth: column.maxWidth, barCategoryGap: column.categoryGap
+  })[0];
+  const left = top[0] + layout.offset;
+  const right = left + layout.width;
+  const depth = Math.min(column.depth, layout.width * 0.24);
+  const rise = Math.min(column.rise, depth * 0.55);
+
+  return {
+    type: 'group',
+    children: [
+      {
+        type: 'polygon',
+        shape: { points: [[right, top[1]], [right + depth, top[1] - rise],
+          [right + depth, base[1] - rise], [right, base[1]]] },
+        style: { fill: colors.barSide }
+      },
+      {
+        type: 'polygon',
+        shape: { points: [[left, top[1]], [right, top[1]],
+          [right + depth, top[1] - rise], [left + depth, top[1] - rise]] },
+        style: { fill: colors.barTop }
+      }
+    ]
+  };
+}
+
+// 数值标签单独放在锯齿上方，窄屏下也能显示完整数字。
+function renderColumnLabel(params, api) {
+  const value = api.value(1);
+  const top = api.coord([api.value(0), value]);
+  return {
+    type: 'text',
+    style: {
+      x: top[0], y: top[1] - setting.column.rise - 3,
+      text: value.toFixed(2), align: 'center', verticalAlign: 'bottom',
+      fill: colors.text, backgroundColor: colors.white, padding: [0, 2],
+      font: api.getWidth() <= 560 ? '600 10px sans-serif' : '600 13px sans-serif'
+    }
+  };
+}
+
+const columnCoordinates = amounts.map((value, index) => [index, value]);
+
+// 3. 柱高、标签和提示均使用实际数值，断轴由 ECharts 的数值轴处理。
+option = {
+  backgroundColor: 'transparent',
+  animation: false,
+  textStyle: { color: colors.text, fontFamily: 'sans-serif' },
+  title: {
+    left: 13, top: 23, text: setting.title, subtext: setting.subtitle, itemGap: 9,
+    textStyle: { fontSize: 20, fontWeight: 700, color: colors.text },
+    subtextStyle: { fontSize: 12, color: colors.secondary }
+  },
+  graphic: [
+    { type: 'rect', left: 18, top: 12, silent: true,
+      shape: { width: 19, height: 4 }, style: { fill: colors.accent } },
+    footer(setting.source, 30), footer(note, 11)
+  ],
+  grid: { left: 55, right: 22, top: 102, bottom: 96 },
+  toolbox: {
+    show: useBreak, top: 10, right: 12, itemSize: 15,
+    feature: { restore: { title: '还原断轴' } }
+  },
+  tooltip: {
+    trigger: 'axis', confine: true, axisPointer: { type: 'shadow' },
+    backgroundColor: colors.white, borderColor: colors.grid,
+    textStyle: { color: colors.text }, valueFormatter: v => Number(v).toFixed(2) + ' ' + setting.unit
+  },
+  xAxis: {
+    type: 'category', data: rows.map(row => row.film),
+    axisTick: { show: false }, axisLine: { lineStyle: { color: colors.grid } },
+    axisLabel: { interval: 0, margin: 12, color: colors.text, fontSize: 12,
+      formatter: name => name.length > 6 ? name.slice(0, 3) + '\n' + name.slice(3) : name }
+  },
+  yAxis: {
+    type: 'value', min: 0,
+    breaks: useBreak ? [{ start: start, end: end, gap: '3%' }] : [],
+    breakArea: { itemStyle: { color: colors.white, opacity: 1 }, zigzagAmplitude: 2, zigzagZ: breakLayer },
+    axisLabel: { color: colors.secondary }, axisTick: { show: false },
+    splitLine: { lineStyle: { color: colors.grid, type: 'dashed' } }
+  },
+  series: [{
+    name: '国内票房', type: 'bar', data: amounts, barMaxWidth: setting.column.maxWidth,
+    barCategoryGap: setting.column.categoryGap,
+    itemStyle: { color: colors.bar }
+  }, {
+    type: 'custom', coordinateSystem: 'cartesian2d', renderItem: renderColumnFaces,
+    silent: true, z: 3, tooltip: { show: false, trigger: 'none' },
+    encode: { x: 0, y: 1, tooltip: [] },
+    data: columnCoordinates
+  }, {
+    type: 'custom', coordinateSystem: 'cartesian2d', renderItem: renderColumnLabel,
+    silent: true, z: breakLayer + 1, tooltip: { show: false, trigger: 'none' },
+    encode: { x: 0, y: 1, tooltip: [] },
+    data: columnCoordinates
+  }],
+  media: [{
+    query: { maxWidth: 560 },
+    option: {
+      title: { textStyle: { fontSize: 16 }, subtextStyle: { fontSize: 10 } },
+      grid: { left: 35, right: 13, top: 95, bottom: 97 },
+      xAxis: { axisLabel: { fontSize: 10,
+        formatter: name => name.replace(/^(唐探)(1900)$/, '$1\n$2').replace(/^([^\n]{3})([^\n]{2,})$/, '$1\n$2') } }
+    }
+  }]
+};

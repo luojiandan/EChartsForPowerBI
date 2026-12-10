@@ -1,0 +1,174 @@
+﻿// 动态粒子柱状图 V4 | ECharts 5.3+ | 官方编辑器 / ECharts for Power BI
+// 以下仅为模拟数据，不代表哈尔滨真实历史天气。替换为真实数据时同步修改 setting.source。
+var setting = {
+  title: '哈尔滨的白色圣诞',
+  subtitle: 'White Christmases in Harbin',
+  source: '模拟数据（仅用于图表技术演示，非历史气象记录）',
+  dataTag: '模拟数据', // 替换为真实数据时同步修改或清空此标签
+  seriesNames: ['平安夜', '圣诞节'],
+  unit: 'cm',
+  metric: '积雪深度',
+  labelMin: 0, // 默认显示所有非零年份；可提高阈值以减少标注
+  grid: {left: 48, right: 40, top: 126, bottom: 82},
+  colors: {background:'#101E30', text:'#F2F6FB', secondary:'#A9BACB', axis:'#8095A9', accent:'#D9544D', eve:'#749DB7', day:'#F4F9FF'},
+  particles: {density: 1.85, maxPerColumn: 185, minPerColumn: 10, widthRatio: 0.94, seed: 7291},
+  snow: {enabled:true, seed:147, layers:[
+    {count:76,radiusMin:.35,radiusMax:.95,alphaMin:.12,alphaMax:.32,durationMin:12500,durationMax:22000,drift:34},
+    {count:48,radiusMin:.8,radiusMax:1.65,alphaMin:.22,alphaMax:.56,durationMin:8000,durationMax:14000,drift:55},
+    {count:20,radiusMin:1.5,radiusMax:2.9,alphaMin:.16,alphaMax:.42,durationMin:5500,durationMax:9500,drift:80}
+  ]},
+  scene: {enabled:true, imageUrl:'https://upload.wikimedia.org/wikipedia/commons/6/60/Harbin_nightly_view_by_TroyParfitt.jpg', imageRatio:648/486, imageOpacity:0.56, overlayOpacity:0.54, silhouetteFade:0.16, imageCredit:'Troy Parfitt / Wikimedia Commons (CC0)'},
+  // 背景照片： https://commons.wikimedia.org/wiki/File:Harbin_nightly_view_by_TroyParfitt.jpg
+  // CC0: https://creativecommons.org/publicdomain/zero/1.0/ ；经过暗化、裁切显示。
+  // 如 Power BI 外部资源权限不允许访问 Wikimedia，请换成允许访问的图片地址，或设为 '' 使用内置背景。
+  tooltip: true
+};
+// 三条平行数组；Power BI 字段顺序：年份、平安夜雪深、圣诞节雪深。
+var years = ['1985','1986','1987','1988','1989','1990','1991','1992','1993','1994','1995','1996','1997','1998','1999','2000','2001','2002','2003','2004','2005','2006','2007','2008','2009','2010','2011','2012','2013','2014','2015','2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
+var eveDepth = [12,5,2,3,9,16,2,4,7,4,13,6,1,18,10,3,3,7,21,8,5,11,2,4,2,14,7,19,5,3,9,2,3,6,12,1,5,4,8,4,6];
+var dayDepth = [15,5,4,3,9,18,2,3,7,6,13,6,1,20,10,3,5,8,24,8,5,12,2,4,2,16,7,19,7,3,9,2,4,6,14,1,5,6,8,5,6];
+if (typeof dataArr !== 'undefined' && dataArr && dataArr.dataObjects && dataArr.dataObjects.length >= 3) {
+  var fields = dataArr.dataObjects;
+  if (fields[0].values && fields[1].values && fields[2].values) {
+    years = Array.from(fields[0].values); eveDepth = Array.from(fields[1].values); dayDepth = Array.from(fields[2].values);
+  }
+}
+function numberOrNull(x) { if(x === null || x === undefined || String(x).trim() === '') return null; var n=Number(x); return Number.isFinite(n) && n>=0 ? n : null; }
+var records = years.slice(0,Math.min(years.length,eveDepth.length,dayDepth.length)).map(function(y,i){return {year:String(y),eve:numberOrNull(eveDepth[i]),day:numberOrNull(dayDepth[i])};}).filter(function(r){return /^\d{4}$/.test(r.year);}).sort(function(a,b){return Number(a.year)-Number(b.year);});
+// 连续年份轴；缺测与零值分开，重复年份使用最后一条记录。
+var byYear = new Map(records.map(function(r){return [r.year,r];}));
+var ordered = [];
+if(records.length) { for(var yr=Number(records[0].year);yr<=Number(records[records.length-1].year);yr++){ordered.push(byYear.get(String(yr)) || {year:String(yr),eve:null,day:null});} }
+var maxDepth = Math.max(1,...ordered.map(function(r){return Math.max(r.eve===null?0:r.eve,r.day===null?0:r.day);}));
+var yMax = Math.max(5,Math.ceil(maxDepth*1.16/5)*5);
+var C = setting.colors;
+function rng(seed){var s=seed>>>0;return function(){s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296;};}
+function circle(x,y,r,fill,opacity){return {type:'circle',silent:true,shape:{cx:x,cy:y,r:r},style:{fill:fill,opacity:opacity}};}
+function rect(x,y,w,h,fill,opacity){return {type:'rect',silent:true,shape:{x:x,y:y,width:w,height:h},style:{fill:fill,opacity:opacity===undefined?1:opacity}};}
+function polygon(points,fill){return {type:'polygon',silent:true,shape:{points:points},style:{fill:fill}};}
+function line(x1,y1,x2,y2,color,width){return {type:'line',silent:true,shape:{x1:x1,y1:y1,x2:x2,y2:y2},style:{stroke:color,lineWidth:width||1}};}
+// 底图为原创示意剪影；可选真实街景照片叠加在底图之上。
+function renderScene(params,api){
+  var w=api.getWidth(),h=api.getHeight(),s=[],random=rng(310); var g=h*0.87;
+  s.push(rect(0,0,w,h,{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'#111E30'},{offset:0.58,color:'#293B4C'},{offset:1,color:'#101D2B'}]}));
+  if(setting.scene.enabled){
+    { // 内置场景始终保留，网络图片加载失败时作为底图
+      // 街道及远景楼群
+      for(var k=0;k<13;k++){
+        var bw=w*(0.065+random()*0.055), bx=k*w/12-w*.035,bh=h*(0.19+random()*.23),by=g-bh;
+        var shade=k%2?'#1A2939':'#202F40';
+        s.push(rect(bx,by,bw,bh,{type:'linear',x:0,y:0,x2:1,y2:.35,colorStops:[{offset:0,color:'#263B4B'},{offset:.6,color:shade},{offset:1,color:'#142433'}]}));
+        s.push(rect(bx,by+bh*.11,bw,2,'#405060',.10));
+        s.push(rect(bx,by+bh*.48,bw,1,'#405060',.07));
+        s.push(polygon([[bx-3,by+2],[bx+bw*.48,by-h*.043],[bx+bw+3,by+2]],'#182838'));
+        // 屋顶仅保留暗色剪影，不绘制高亮轮廓线。
+        for(var rr=0;rr<3;rr++){for(var cc=0;cc<3;cc++){if(random()>.40)s.push(rect(bx+bw*(.17+.25*cc),by+bh*(.19+.24*rr),bw*.075,bh*.085,'#B8A17F',.06+random()*.07));}}
+      }
+      // 右侧教堂剪影：中央圆顶、两侧塔楼、拱形窗
+      var cx=w*.73,base=g,bw=Math.min(w*.34,h*.64),bh=Math.min(h*.41,w*.26),top=base-bh;
+      s.push(rect(cx-bw*.50,top+hFix(),bw,bh-hFix(),'#192938'));
+      function hFix(){return bh*.24;}
+      s.push(rect(cx-bw*.20,top,bw*.40,bh,'#1A2A3A'));
+      s.push(polygon([[cx-bw*.27,top],[cx-bw*.24,top-bh*.14],[cx-bw*.16,top-bh*.24],[cx,top-bh*.38],[cx+bw*.16,top-bh*.24],[cx+bw*.24,top-bh*.14],[cx+bw*.27,top]],'#1A2938'));
+      s.push(line(cx,top-bh*.38,cx,top-bh*.53,'#344455',.8));
+      s.push(line(cx-bw*.025,top-bh*.48,cx+bw*.025,top-bh*.48,'#344455',.8));
+      [-1,1].forEach(function(side){var tx=cx+side*bw*.38,tw=bw*.15,ty=top+bh*.12;s.push(rect(tx-tw/2,ty,tw,base-ty,'#223444'));s.push(polygon([[tx-tw*.7,ty],[tx-tw*.5,ty-bh*.12],[tx,ty-bh*.23],[tx+tw*.5,ty-bh*.12],[tx+tw*.7,ty]],'#1B2B3B'));s.push(line(tx,ty-bh*.23,tx,ty-bh*.30,'#344455',.7));});
+      for(var j=-2;j<=2;j++){var wx=cx+j*bw*.16,wy=top+bh*.55,ww=bw*.053,wh=bh*.17;s.push(rect(wx-ww/2,wy,ww,wh,'#CCAE7E',.08));s.push(circle(wx,wy,ww/2,'#CCAE7E',.08));}
+      s.push(polygon([[0,g],[w,g],[w,h],[0,h]],'#152331'));
+      s.push(line(w*.22,h,w*.59,g,'#253544',.6));s.push(line(w*.92,h,w*.69,g,'#253544',.6));
+    }
+    // 单独压低内置剪影对比度，前景粒子及雪花不受影响。
+    s.push(rect(0,0,w,h,'#172636',setting.scene.silhouetteFade));
+    if(setting.scene.imageUrl){
+      // 保持图片宽高比，覆盖画布；下方建筑及街景优先保留，避免拉伸。
+      var ratio=Math.max(.1,Number(setting.scene.imageRatio)||1.5),iw=Math.max(w,h*ratio),ih=iw/ratio;
+      s.push({type:'image',silent:true,style:{image:setting.scene.imageUrl,x:(w-iw)/2,y:(h-ih)*.62,width:iw,height:ih,opacity:setting.scene.imageOpacity}});
+    }
+    s.push(rect(0,0,w,h,'#101F30',setting.scene.overlayOpacity));
+    s.push(rect(0,0,w,h,{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(9,19,31,.80)'},{offset:.25,color:'rgba(9,19,31,.26)'},{offset:.70,color:'rgba(9,19,31,.09)'},{offset:1,color:'rgba(9,19,31,.70)'}]}));
+  }
+  return {type:'group',silent:true,clipPath:{type:'rect',shape:{x:0,y:0,width:w,height:h}},children:s};
+}
+function particleColumn(x,base,top,width,color,seed,opacity){
+  var height=Math.max(0,base-top),a=[],p=setting.particles;if(height<=0)return a;
+  var random=rng(seed),n=Math.min(p.maxPerColumn,Math.max(p.minPerColumn,Math.round(height*p.density)));
+  var radiusMax=Math.max(.45,Math.min(1.6,width*.15));
+  // 竖向分布向底部集中；横向从宽底自然收窄，顶部锚点确保准确数值高度。
+  for(var j=0;j<n;j++){
+    var t=Math.pow((j+random())/n,1.22),spread=width*(.12+.88*Math.pow(1-t,.85));
+    var offset=(random()*2-1)*spread*.5;
+    var r=.35+Math.pow(random(),1.5)*(radiusMax-.35),cy=base-height*t;
+    // 限制粒子圆心及半径，避免越过数据柱顶或基线。
+    r=Math.min(r,base-cy,cy-top);
+    a.push(circle(x+offset,cy,r,color,opacity*(.48+.52*random())));
+  }
+  a.push(circle(x,top+Math.min(.65,height/2),Math.min(.65,height/2),color,opacity));
+  return a;
+}
+function fmt(v){return v===null?'缺测':String(Math.round(v*10)/10)+' '+setting.unit;}
+// 两个独立 custom series，使用 ECharts 原生 legend 控制显隐。
+function renderDepth(which){return function(params,api){
+  var r=ordered[params.dataIndex];if(!r)return;
+  var v=r[which],isEve=which==='eve',other=isEve?r.day:r.eve;
+  var x=api.coord([r.year,0])[0],base=api.coord([r.year,0])[1],step=Math.abs(api.size([1,0])[0]);
+  var width=Math.max(2,Math.min(28,step*setting.particles.widthRatio));
+  var top=api.coord([r.year,v===null?0:v])[1],a=[];
+  // currentSeriesIndices 返回 legend 筛选后仍可见的原始系列索引。
+  var indices=typeof api.currentSeriesIndices==='function'?api.currentSeriesIndices():[0,1,2,3];
+  var otherShown=indices.indexOf(isEve?2:1)!==-1;
+  var center=x+(otherShown?(isEve?-1:1)*width*.15:0),columnWidth=width*(otherShown?.72:.94);
+  if(v!==null&&v>0){
+    a=a.concat(particleColumn(center,base,top,columnWidth,isEve?C.eve:C.day,setting.particles.seed+Number(r.year)*171+(isEve?0:39),isEve?.96:1));
+    // 两组均可见时标注较大值（相同则由圣诞节标注），单独选中时标注当前值。
+    var labelThis=!otherShown||other===null||v>other||(!isEve&&v===other);
+    if(labelThis&&v>=setting.labelMin&&step>=15){a.push({type:'text',silent:true,style:{x:center,y:top-6,text:String(Math.round(v*10)/10),align:'center',verticalAlign:'bottom',font:'11px sans-serif',fill:C.text}});}
+    else if(labelThis&&v>=setting.labelMin&&params.dataIndex%2===0){a.push({type:'text',silent:true,style:{x:center,y:top-5,text:String(Math.round(v*10)/10),align:'center',verticalAlign:'bottom',font:'9px sans-serif',fill:C.text}});}
+  }else if(v===null&&(!otherShown||other===null)&&(!otherShown||!isEve)){a.push(line(x-3,base-3,x+3,base-3,C.secondary,.8));}
+  else if(v===0&&(!otherShown||other===0||other===null)&&(!otherShown||!isEve||other===null)){a.push({type:'text',silent:true,style:{x:x,y:base-5,text:'0',align:'center',verticalAlign:'bottom',font:'10px sans-serif',fill:C.secondary}});}
+  // 透明交互区域；同一年度任意可见系列均显示完整双日原始数据。
+  a.push({type:'rect',shape:{x:x-step*.47,y:Math.min(top,base-14),width:step*.94,height:Math.max(14,base-top)},style:{fill:'rgba(255,255,255,.001)'},emphasis:{style:{fill:'rgba(255,255,255,.045)'}}});
+  return {type:'group',children:a};
+};}
+function renderSnow(params,api){
+  var w=api.getWidth(),h=api.getHeight(),a=[],random=rng(setting.snow.seed),cfg=setting.snow;
+  if(!cfg.enabled)return {type:'group',children:[]};
+  cfg.layers.forEach(function(layer){
+    for(var i=0;i<layer.count;i++){
+      var x=random()*w,drift=(random()-.5)*layer.drift,radius=layer.radiusMin+random()*(layer.radiusMax-layer.radiusMin);
+      var duration=layer.durationMin+random()*(layer.durationMax-layer.durationMin),phase=random(),alpha=layer.alphaMin+random()*(layer.alphaMax-layer.alphaMin);
+      var startY=-12,endY=h+12;
+      a.push({type:'circle',silent:true,x:x+drift*phase,y:startY+(endY-startY)*phase,shape:{cx:0,cy:0,r:radius},style:{fill:'#EDF7FF',opacity:alpha},keyframeAnimation:{duration:duration,delay:-phase*duration,loop:true,keyframes:[{percent:0,x:x,y:startY},{percent:.33,x:x+drift*.52,y:startY+(endY-startY)*.33},{percent:.66,x:x+drift*.31,y:startY+(endY-startY)*.66},{percent:1,x:x+drift,y:endY}]}});
+    }
+  });
+  return {type:'group',silent:true,children:a};
+}
+function htmlEscape(x){return String(x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function tooltipFormatter(p){
+  var r=ordered[p.dataIndex];if(!r)return '';
+  var diff=r.eve===null||r.day===null?null:Math.round((r.day-r.eve)*10)/10;
+  var d=diff===null?'缺测':(diff>0?'+':'')+diff+' '+setting.unit;
+  var localMax=Math.max(1,r.eve||0,r.day||0);
+  function row(name,v,color){var percent=v===null?0:Math.max(0,v/localMax*100);return '<div style="margin-top:10px"><span style="color:'+color+'">●</span> '+htmlEscape(name)+'<b style="float:right;color:'+color+';font-size:16px">'+htmlEscape(fmt(v))+'</b><div style="clear:both;background:#34495B;height:6px;border-radius:2px;margin-top:5px"><div style="height:6px;border-radius:2px;width:'+percent+'%;background:'+color+'"></div></div></div>';}
+  return '<div style="min-width:230px;line-height:1.65;color:#F2F6FB"><b style="font-size:16px">'+htmlEscape(r.year)+' 年 · '+htmlEscape(setting.metric)+'</b><div style="color:#A9BACB;font-size:11px">12月24日—12月25日</div><div style="border-top:1px solid #425365;margin-top:6px">'+row(setting.seriesNames[0],r.eve,C.eve)+row(setting.seriesNames[1],r.day,C.day)+'</div><div style="border-top:1px solid #425365;margin-top:12px;padding-top:7px;color:#BFCEDB">两日深度差 <b style="float:right;color:#F2F6FB">'+htmlEscape(d)+'</b></div><div style="clear:both;color:#A9BACB;font-size:10px;margin-top:7px">'+htmlEscape(setting.source)+'</div></div>';
+}
+var range=ordered.length?ordered[0].year+'—'+ordered[ordered.length-1].year+' 年':'';
+option = {
+  backgroundColor:C.background, animation:true, animationDuration:0, animationDurationUpdate:0,
+  title:[{text:setting.title,left:27,top:24,textStyle:{color:C.text,fontSize:28,fontWeight:700,fontFamily:'sans-serif'}},
+    {text:setting.subtitle,left:28,top:60,textStyle:{color:C.secondary,fontSize:16,fontWeight:'normal',fontFamily:'serif'}},
+    {text:range+' · 12月24日与25日 '+setting.metric+'（'+setting.unit+'）'+(setting.dataTag?' · '+setting.dataTag:''),left:28,top:85,textStyle:{color:C.secondary,fontSize:12,fontWeight:'normal'}},
+    {text:'数据来源：'+setting.source+(setting.scene.enabled&&setting.scene.imageUrl&&setting.scene.imageCredit?'  |  背景图：'+setting.scene.imageCredit:''),left:28,bottom:29,textStyle:{color:C.secondary,fontSize:10,fontWeight:'normal'}},
+    {text:'图表说明：粒子高度表示积雪深度；顶部标注为可见系列较大值；短横线表示可见数据缺测。',left:28,bottom:11,textStyle:{color:C.secondary,fontSize:10,fontWeight:'normal'}}],
+  graphic:[{type:'rect',left:28,top:13,silent:true,z:20,shape:{width:20,height:4},style:{fill:C.accent}}],
+  legend:{data:[{name:setting.seriesNames[0],icon:'circle',itemStyle:{color:C.eve}},{name:setting.seriesNames[1],icon:'circle',itemStyle:{color:C.day}}],selectedMode:'multiple',orient:'vertical',right:30,top:25,itemWidth:9,itemHeight:9,itemGap:12,textStyle:{color:C.text,fontSize:12},inactiveColor:'#657584',selected:{[setting.seriesNames[0]]:true,[setting.seriesNames[1]]:true}},
+  grid:setting.grid,
+  xAxis:{type:'category',data:ordered.map(function(r){return r.year;}),boundaryGap:true,axisLine:{show:true,lineStyle:{color:C.axis}},axisTick:{show:false},axisLabel:{color:C.secondary,fontSize:10,margin:12,interval:function(i,value){return i===0||i===ordered.length-1||Number(value)%5===0;},hideOverlap:true},splitLine:{show:false}},
+  yAxis:{type:'value',min:0,max:yMax,show:false},
+  tooltip:{show:setting.tooltip,trigger:'item',confine:true,backgroundColor:'rgba(16,30,43,.96)',borderColor:'#425365',borderWidth:1,textStyle:{color:'#F2F6FB',fontSize:12},formatter:tooltipFormatter},
+  series:[
+    {name:'场景',type:'custom',coordinateSystem:'none',z:-10,silent:true,animation:false,tooltip:{show:false},data:[0],renderItem:renderScene},
+    {name:setting.seriesNames[0],type:'custom',coordinateSystem:'cartesian2d',z:3,animation:false,itemStyle:{color:C.eve},dimensions:['年份',setting.seriesNames[0]],encode:{x:0,y:1},data:ordered.map(function(r){return [r.year,r.eve];}),renderItem:renderDepth('eve')},
+    {name:setting.seriesNames[1],type:'custom',coordinateSystem:'cartesian2d',z:4,animation:false,itemStyle:{color:C.day},dimensions:['年份',setting.seriesNames[1]],encode:{x:0,y:1},data:ordered.map(function(r){return [r.year,r.day];}),renderItem:renderDepth('day')},
+    {name:'动态降雪',type:'custom',coordinateSystem:'none',z:6,silent:true,animation:true,tooltip:{show:false},data:[0],renderItem:renderSnow}
+  ]
+};

@@ -1,0 +1,285 @@
+﻿// ECharts for Power BI | 3D Exploded Donut Chart V6
+// ECharts 官方编辑器：请使用已加载 echarts-gl 的 GL 示例编辑器。
+// 原始输入：每个字段对应一个独立数组。Power BI 中可替换为 dataArr.dataObjects[i].values。
+var categories = ['中国', '欧洲', '美国', '其他国家和地区'];
+var values = [1320, 420, 150, 200];
+
+var setting = {
+    title: '全球电动汽车卖到了哪里？',
+    subtitle: '2025年全球电动汽车销量区域构成（约数）',
+    unit: '万辆',
+    centerTitle: '全球销量',
+    source: 'IEA《Global EV Outlook 2026》；公开销量约数',
+    note: '扇区角度表示销量占比，各扇区等厚；占比由约数计算，独立舍入可能产生尾差。',
+    colors: ['#4E84F5', '#12B7C3', '#7EB8FF', '#79C7FF'],
+    textColor: '#263238',
+    secondaryColor: '#8493A2',
+    separatorColor: '#E5E9ED',
+    accent: '#D9544D',
+    backgroundColor: 'transparent',
+    innerRadiusRatio: 0.56,
+    thickness: 0.28,       // 外半径 = 1，厚度使用同一几何单位
+    explodeDistance: 0.075,
+    startAngle: 20,
+    sortByAmount: true,
+    alpha: 42,
+    beta: 0,
+    // 相机交互：鼠标左键旋转、右键平移、滚轮缩放。
+    allowRotate: true,
+    allowZoom: true,
+    allowPan: true,
+    rotateMouseButton: 'left',
+    panMouseButton: 'right',
+    rotateSensitivity: 1,
+    zoomSensitivity: 1,
+    panSensitivity: 1,
+    minCameraDistance: 155,
+    maxCameraDistance: 440,
+    minAlpha: 20,
+    maxAlpha: 85,
+    damping: 0.75,
+    // 自动旋转：原生 GL 相机动画，不需要 setInterval 或重复重绘。
+    showAutoRotateButton: true,
+    autoRotate: false,          // 初始是否自动旋转
+    autoRotateSpeed: 12,        // 度/秒，12 = 30秒一圈
+    autoRotateDirection: 'cw', // cw 顺时针 / ccw 逆时针
+    autoRotateAfterStill: 1,    // 手动操作结束后恢复旋转的等待秒数
+    autoRotateButton: {right: 24, top: 30, fontSize: 13},
+    // GL 绘图区独立于 2D 标题和底部说明。使用零像素偏移，避免默认
+    // 全画布视口叠加原有 top/left 偏移后导致主体偏下、偏右。
+    scenePadding: {left: 0, right: 0, top: 0, bottom: 0},
+    boxWidth: 180,
+    cameraDistance: 235,
+    labelFontSize: 13,
+    percentDigits: 1,
+    valueDigits: 0,
+    padding: {left: 24, right: 24, top: 88, bottom: 64}
+};
+
+function numberText(v, digits) {
+    return Number(v).toFixed(digits).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function htmlText(v) {
+    return String(v).replace(/[&<>"']/g, function (c) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+}
+function percentText(d) { return d.percent.toFixed(setting.percentDigits) + '%'; }
+
+if (categories.length !== values.length) throw new Error('分类与数值数组长度不一致');
+var rawData = [];
+for (var i = 0; i < categories.length; i++) {
+    if (values[i] === null || values[i] === '' || !isFinite(Number(values[i])) || Number(values[i]) < 0) {
+        throw new Error('饼图要求非负有效数值：' + categories[i]);
+    }
+    if (Number(values[i]) > 0) rawData.push({name:String(categories[i]), value:Number(values[i]), originalIndex:i});
+}
+if (setting.sortByAmount) rawData.sort(function(a,b){return b.value-a.value || a.originalIndex-b.originalIndex;});
+var total = rawData.reduce(function(s,d){return s+d.value;},0);
+if (!(total > 0)) throw new Error('饼图至少需要一个正值');
+var ranked = rawData.slice().sort(function(a,b){return b.value-a.value;});
+var inner = Math.max(0.12, Math.min(0.92, setting.innerRadiusRatio));
+var thickness = Math.max(0.02, Math.min(0.8, setting.thickness));
+var explode = rawData.length === 1 ? 0 : Math.max(0,Math.min(0.3,setting.explodeDistance));
+var runningAngle = setting.startAngle * Math.PI / 180;
+rawData.forEach(function(d,i){
+    d.percent = 100*d.value/total;
+    d.rank = ranked.findIndex(function(x){return x.value===d.value;})+1;
+    // 沿用 V1 按显示顺序分配类别颜色的规则。
+    d.color = setting.colors[i%setting.colors.length];
+    d.start = runningAngle;
+    d.end = runningAngle + 2*Math.PI*d.value/total;
+    d.mid = (d.start+d.end)/2;
+    d.dx = explode*Math.cos(d.mid);
+    d.dy = explode*Math.sin(d.mid);
+    runningAngle = d.end;
+});
+
+// 单个参数曲面覆盖外壁、顶面、内壁、底面和两个端盖。
+// u: 角度网格（两端附加端盖中心行）；v: 矩形径向截面的周界。
+// 所有 z 坐标均位于 [0, thickness]，不再出现 V1 的负高度或轴范围外高度。
+function buildEquation(d) {
+    var full = rawData.length===1;
+    var angularSteps = Math.max(8, Math.ceil((d.end-d.start)/(Math.PI/90)));
+    var edgeSteps = 8;
+    var last = angularSteps+2;
+    function sample(u,v){
+        var p = Math.max(0,Math.min(angularSteps,u-1))/angularSteps;
+        var angle = d.start+(d.end-d.start)*p;
+        var t = Math.max(0,Math.min(4,v/edgeSteps));
+        var r,z;
+        if(t<=1){r=1;z=t*thickness;}
+        else if(t<=2){r=1-(1-inner)*(t-1);z=thickness;}
+        else if(t<=3){r=inner;z=(3-t)*thickness;}
+        else {r=inner+(1-inner)*(t-3);z=0;}
+        if(!full && (u<=0 || u>=last)){r=(1+inner)/2;z=thickness/2;}
+        return [d.dx+r*Math.cos(angle),d.dy+r*Math.sin(angle),z];
+    }
+    return {
+        u:{min:full?1:0,max:full?angularSteps+1:last,step:1},
+        v:{min:0,max:4*edgeSteps,step:1},
+        x:function(u,v){return sample(u,v)[0];},
+        y:function(u,v){return sample(u,v)[1];},
+        z:function(u,v){return sample(u,v)[2];}
+    };
+}
+var surfaces = rawData.map(function(d,i){return {
+    id:'sector_'+i,
+    name:d.name,
+    type:'surface',
+    coordinateSystem:'cartesian3D',
+    parametric:true,
+    shading:'lambert',
+    wireframe:{show:false},
+    itemStyle:{color:d.color,opacity:1},
+    parametricEquation:buildEquation(d),
+    // 不让坐标指示器被非业务坐标触发。
+    tooltip:{show:true}
+};});
+
+// 3D 标签使用真实空间坐标，随相机旋转，不再叠加透明 2D 饼图。
+var labelSeriesIndex = surfaces.length;
+var labelSeries = {
+    id:'sector_labels',name:'扇区标签',type:'scatter3D',coordinateSystem:'cartesian3D',
+    symbol:'circle',symbolSize:1,
+    itemStyle:{color:'rgba(255,255,255,0.01)'},
+    label:{
+        show:true,position:'top',distance:2,
+        formatter:function(p){
+            var d=rawData[p.dataIndex];
+            return d ? percentText(d)+'\n'+d.name : '';
+        },
+        color:setting.textColor,fontSize:setting.labelFontSize,fontWeight:'bold',
+        backgroundColor:'rgba(255,255,255,0.94)',padding:[5,8],borderRadius:8,
+        lineHeight:18
+    },
+    emphasis:{label:{show:true}},
+    data:rawData.map(function(d){
+        var r=(1+inner)/2;
+        return {name:d.name,value:[d.dx+r*Math.cos(d.mid),d.dy+r*Math.sin(d.mid),thickness+0.025]};
+    })
+};
+var centerSeries = {
+    id:'center_label',name:'汇总',type:'scatter3D',coordinateSystem:'cartesian3D',
+    symbolSize:1,itemStyle:{color:'rgba(255,255,255,0.01)'},
+    silent:true,tooltip:{show:false},
+    label:{show:true,position:'top',distance:0,formatter:setting.centerTitle+'\n'+numberText(total,setting.valueDigits)+' '+setting.unit,
+        color:setting.textColor,fontSize:15,fontWeight:'bold',lineHeight:20,
+        backgroundColor:'transparent'},
+    data:[[0,0,thickness*0.65]]
+};
+
+function tooltipFormatter(p){
+    if(Array.isArray(p)) p=p[0];
+    if(!p) return '';
+    // GL surface 的 params.value 是几何坐标，不是业务数据。
+    // 通过 seriesIndex / dataIndex 读取独立的业务数组，避免 params.series 未定义。
+    var d;
+    if(p.seriesIndex>=0 && p.seriesIndex<rawData.length) d=rawData[p.seriesIndex];
+    else if(p.seriesIndex===labelSeriesIndex) d=rawData[p.dataIndex];
+    if(!d) return '';
+    var rows=[['销量（约）',numberText(d.value,setting.valueDigits)+' '+setting.unit],['全球占比',percentText(d)],['规模排名',d.rank+'/'+rawData.length]];
+    return '<div style="min-width:190px;padding:3px 2px;color:'+setting.textColor+'">'+
+        '<div style="font-size:15px;font-weight:700;margin-bottom:10px"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+d.color+';margin-right:6px"></span>'+htmlText(d.name)+'</div>'+
+        rows.map(function(r){return '<div style="display:flex;justify-content:space-between;gap:18px;margin:6px 0"><span style="color:'+setting.secondaryColor+'">'+r[0]+'</span><b>'+r[1]+'</b></div>';}).join('')+
+        '<div style="margin-top:9px;background:'+setting.separatorColor+';height:6px;border-radius:3px;overflow:hidden"><div style="height:6px;width:'+d.percent+'%;background:'+d.color+'"></div></div></div>';
+}
+
+function hiddenAxis(min,max){return {type:'value',min:min,max:max,show:false,
+    axisPointer:{show:false,label:{show:false}},axisLine:{show:false},axisLabel:{show:false},axisTick:{show:false},splitLine:{show:false},splitArea:{show:false}};}
+var xyLimit=1+explode+0.14;
+var zMin=-0.08, zMax=thickness+0.12;
+
+// 原生 graphic 按钮：只更新相机开关和按钮文字，不重新生成业务数据。
+// 官方编辑器提供 myChart；其他宿主可提供 chart 或 echartsInstance。
+function getRotationChart() {
+    var candidates = [
+        typeof myChart !== 'undefined' ? myChart : null,
+        typeof chart !== 'undefined' ? chart : null,
+        typeof echartsInstance !== 'undefined' ? echartsInstance : null
+    ];
+    for (var j=0; j<candidates.length; j++) {
+        var c=candidates[j];
+        if (c && typeof c.setOption==='function' && typeof c.getOption==='function' &&
+            !(typeof c.isDisposed==='function' && c.isDisposed())) return c;
+    }
+    return null;
+}
+function toggleAutoRotate() {
+    var instance=getRotationChart();
+    if (!instance) {
+        if (typeof console !== 'undefined') console.warn('自动旋转按钮需要宿主提供 ECharts 实例（myChart / chart / echartsInstance）。');
+        return;
+    }
+    var current=instance.getOption();
+    var grid=Array.isArray(current.grid3D)?current.grid3D[0]:current.grid3D;
+    if (!grid || !grid.viewControl) return;
+    var next=!grid.viewControl.autoRotate;
+    // 保留已有相机参数和视角，仅合并自动旋转状态。
+    instance.setOption({
+        grid3D:{viewControl:{autoRotate:next}},
+        graphic:{id:'donut_overlay',elements:[autoRotateButtonState(next)]}
+    });
+}
+// 使用独立 text 图元，避免矩形 textContent 在宿主中的兼容性问题。
+// 两种状态使用相同位置、字号、颜色；仅改变文字，不使用背景色或边框。
+function autoRotateButtonState(active) {
+    var b=setting.autoRotateButton;
+    return {
+        id:'auto_rotate_button', $action:'merge',
+        right:b.right,top:b.top,
+        style:{text:active?'停止旋转':'自动旋转',
+            fill:setting.textColor,font:'600 '+b.fontSize+'px sans-serif'}
+    };
+}
+function makeAutoRotateButton(active) {
+    var state=autoRotateButtonState(active);
+    return {
+        id:state.id,type:'text',right:state.right,top:state.top,
+        zlevel:10,z:100,cursor:'pointer',onclick:toggleAutoRotate,
+        style:state.style
+    };
+}
+
+option = {
+    backgroundColor:setting.backgroundColor,
+    animation:false,
+    title:{text:setting.title,subtext:setting.subtitle,left:setting.padding.left-5,top:22,
+        textStyle:{color:setting.textColor,fontSize:22,fontWeight:700},
+        subtextStyle:{color:setting.secondaryColor,fontSize:12}},
+    tooltip:{show:true,trigger:'item',confine:true,axisPointer:{type:'none',show:false},
+        backgroundColor:'#FFFFFF',borderColor:setting.separatorColor,borderWidth:1,
+        textStyle:{color:setting.textColor,fontSize:12},formatter:tooltipFormatter},
+    xAxis3D:hiddenAxis(-xyLimit,xyLimit),
+    yAxis3D:hiddenAxis(-xyLimit,xyLimit),
+    zAxis3D:hiddenAxis(zMin,zMax),
+    grid3D:{
+        show:false,left:setting.scenePadding.left,right:setting.scenePadding.right,
+        top:setting.scenePadding.top,bottom:setting.scenePadding.bottom,
+        boxWidth:setting.boxWidth,boxDepth:setting.boxWidth,
+        boxHeight:setting.boxWidth*(zMax-zMin)/(2*xyLimit),
+        axisPointer:{show:false,label:{show:false}},
+        viewControl:{projection:'perspective',distance:setting.cameraDistance,
+            alpha:setting.alpha,beta:setting.beta,autoRotate:setting.autoRotate,
+            autoRotateSpeed:setting.autoRotateSpeed,
+            autoRotateDirection:setting.autoRotateDirection,
+            autoRotateAfterStill:setting.autoRotateAfterStill,
+            center:[0,0,0],
+            rotateMouseButton:setting.rotateMouseButton,
+            panMouseButton:setting.panMouseButton,
+            rotateSensitivity:setting.allowRotate?setting.rotateSensitivity:0,
+            zoomSensitivity:setting.allowZoom?setting.zoomSensitivity:0,
+            panSensitivity:setting.allowPan?setting.panSensitivity:0,
+            minDistance:setting.minCameraDistance,maxDistance:setting.maxCameraDistance,
+            minAlpha:setting.minAlpha,maxAlpha:setting.maxAlpha,
+            damping:setting.damping},
+        light:{main:{intensity:1.15,alpha:45,beta:45,shadow:false},ambient:{intensity:0.65}},
+        postEffect:{enable:false}
+    },
+    graphic:{id:'donut_overlay',elements:[
+        {id:'title_accent',type:'rect',left:setting.padding.left,top:14,silent:true,shape:{width:20,height:4},style:{fill:setting.accent}},
+        {id:'source_text',type:'text',left:setting.padding.left,bottom:30,silent:true,style:{text:'数据来源：'+setting.source,fill:setting.secondaryColor,font:'11px sans-serif'}},
+        {id:'note_text',type:'text',left:setting.padding.left,bottom:12,silent:true,style:{text:'图表说明：'+setting.note,fill:setting.secondaryColor,font:'11px sans-serif'}}
+    ].concat(setting.showAutoRotateButton?[makeAutoRotateButton(setting.autoRotate)]:[])},
+    series:surfaces.concat([labelSeries,centerSeries])
+};

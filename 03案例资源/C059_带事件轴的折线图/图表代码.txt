@@ -1,0 +1,154 @@
+// V6 | Multi-series time series with independent event tracks
+// Paste into ECharts official JS editor. No DOM or external dependencies.
+var setting = {
+  title: '2026年，中美AI模型使用格局如何变化？',
+  subtitle: 'OpenRouter · 2026年1—11月 · Token 使用份额与模型发布事件',
+  source: '数据来源：OpenRouter / 06.ai（2026-12-08）；事件：OpenRouter 模型目录',
+  note: '图表说明：按模型开发者所在地统计，仅公开流量；事件关联不代表因果关系。',
+  seriesType: 'line', period: 'month', unit: '%', yMin: 0, yMax: 100,
+  totalUnit: '万亿 Token/日', totalName: '平台日均总量',
+  colors: ['#D9544D', '#3879BC', '#8493A2', '#9472B3'],
+  text: '#263238', secondary: '#8493A2', gridLine: '#E5E9ED',
+  left: 112, right: 64, top: 112, trackHeight: 28, trackGap: 3,
+  showEventLegend: false, eventLegendHeight: 25,
+  markerRadius: 10, showStartLabel: true, enableHoverLink: true, positive: '#239263', negative: '#D9544D', zoomStart: 0, zoomEnd: 100, showZoom: false,
+  eventIcons: {'模型发布':'chip','价格调整':'$','开放权重':'O','平台接入':'P'},
+  eventTypes: [], fontSize: 12
+};
+// ===== Unified input: one field per array, same row index =====
+var recordTypes = ["数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "数据", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件", "事件"];
+var dates = ["2026-01-01", "2026-01-01", "2026-02-01", "2026-02-01", "2026-03-01", "2026-03-01", "2026-04-01", "2026-04-01", "2026-05-01", "2026-05-01", "2026-06-01", "2026-06-01", "2026-07-01", "2026-07-01", "2026-08-01", "2026-08-01", "2026-09-01", "2026-09-01", "2026-10-01", "2026-10-01", "2026-11-01", "2026-11-01", "2026-01-27", "2026-02-04", "2026-02-11", "2026-02-25", "2026-03-05", "2026-04-24", "2026-04-24", "2026-05-27", "2026-06-30", "2026-07-17", "2026-08-18", "2026-08-26", "2026-09-10", "2026-10-08", "2026-10-13", "2026-10-15", "2026-11-09", "2026-11-10", "2026-11-17"];
+var groups = ["中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "美国模型", "中国模型", "中国模型", "美国模型", "中国模型", "美国模型", "美国模型", "美国模型", "美国模型", "中国模型", "中国模型", "中国模型", "中国模型", "美国模型", "美国模型", "美国模型", "中国模型", "美国模型"];
+var shares = [23.0, 65.0, 39.0, 53.0, 44.0, 46.0, 45.0, 44.0, 45.0, 40.0, 53.0, 32.0, 61.0, 30.0, 62.0, 30.0, 58.0, 27.0, 62.0, 24.0, 72.0, 19.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
+var platformTotals = [1.0, 1.0, 1.8, 1.8, 2.7, 2.7, 3.2, 3.2, 4.0, 4.0, 6.3, 6.3, 8.0, 8.0, 12.0, 12.0, 19.0, 19.0, 25.0, 25.0, 35.0, 35.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
+var eventTypes = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布", "模型发布"];
+var eventNames = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "Kimi K2.5", "Claude Opus 4.6", "GLM 5", "Qwen3.5-27B", "GPT-5.4", "DeepSeek V4 Flash", "GPT-5.5", "Claude Opus 4.8 (Fast)", "Claude Sonnet 5", "Inkling", "GLM 5.3", "GLM 5.3 Flash", "DeepSeek V4.1 Flash", "Step 5 Preview", "Gemini 4 Argon", "Muse Spark Open", "Muse Ember", "ERNIE 5.5 Flash Preview", "GPT-6.2 Astra"];
+var eventDescriptions = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "OpenRouter 模型目录记录 Kimi K2.5 的发布日期。", "OpenRouter 模型目录记录 Claude Opus 4.6 的发布日期。", "OpenRouter 模型目录记录 GLM 5 的发布日期。", "OpenRouter 模型目录记录 Qwen3.5-27B 的发布日期。", "OpenRouter 模型目录记录 GPT-5.4 的发布日期。", "OpenRouter 模型目录记录 DeepSeek V4 Flash 的发布日期。", "OpenRouter 模型目录记录 GPT-5.5 的发布日期。", "OpenRouter 模型目录记录 Claude Opus 4.8 (Fast) 的发布日期。", "OpenRouter 模型目录记录 Claude Sonnet 5 的发布日期。", "OpenRouter 模型目录记录 Inkling 的发布日期。", "OpenRouter 模型目录记录 GLM 5.3 的发布日期。", "OpenRouter 模型目录记录 GLM 5.3 Flash 的发布日期。", "OpenRouter 模型目录记录 DeepSeek V4.1 Flash 的发布日期。", "OpenRouter 模型目录记录 Step 5 Preview 的发布日期。", "OpenRouter 模型目录记录 Gemini 4 Argon 的发布日期。", "OpenRouter 模型目录记录 Muse Spark Open 的发布日期。", "OpenRouter 模型目录记录 Muse Ember 的发布日期。", "OpenRouter 模型目录记录 ERNIE 5.5 Flash Preview 的发布日期。", "OpenRouter 模型目录记录 GPT-6.2 Astra 的发布日期。"];
+
+// Power BI: replace the eight declarations above with these bindings.
+// Field order must match the actual visual field order.
+// var recordTypes = dataArr.dataObjects[0].values;
+// var dates = dataArr.dataObjects[1].values;
+// var groups = dataArr.dataObjects[2].values;
+// var shares = dataArr.dataObjects[3].values;
+// var platformTotals = dataArr.dataObjects[4].values;
+// var eventTypes = dataArr.dataObjects[5].values;
+// var eventNames = dataArr.dataObjects[6].values;
+// var eventDescriptions = dataArr.dataObjects[7].values;
+
+// ===== Input adapter: split records internally; never join or aggregate =====
+function splitUnifiedInput(recordTypes, dates, groups, shares, platformTotals, eventTypes, eventNames, eventDescriptions) {
+  var inputs = [dates, groups, shares, platformTotals, eventTypes, eventNames, eventDescriptions];
+  if (!Array.isArray(recordTypes) || inputs.some(function(a){return !Array.isArray(a) || a.length !== recordTypes.length;})) throw Error('统一输入字段数组长度不一致');
+  var result = {dates:[],groups:[],shares:[],platformTotals:[],eventDates:[],eventGroups:[],eventTypes:[],eventNames:[],eventDescriptions:[]};
+  function dateText(v,i){
+    var d = v instanceof Date ? (isNaN(v.getTime()) ? '' : v.toISOString().slice(0,10)) : String(v == null ? '' : v).trim().slice(0,10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw Error('第'+(i+1)+'行日期须为 YYYY-MM-DD');
+    var x = new Date(d+'T00:00:00Z');
+    if (isNaN(x.getTime()) || x.toISOString().slice(0,10)!==d) throw Error('第'+(i+1)+'行日期无效');
+    return d;
+  }
+  function numberOrNull(v,i){
+    if(v==null || (typeof v==='string' && !v.trim())) return null;
+    if ((typeof v!=='number' && typeof v!=='string') || !isFinite(Number(v))) throw Error('第'+(i+1)+'行数值无效');
+    return Number(v);
+  }
+  recordTypes.forEach(function(type,i){
+    type=String(type==null?'':type).trim();
+    var d=dateText(dates[i],i),g=String(groups[i]==null?'':groups[i]).trim();
+    if(!g) throw Error('第'+(i+1)+'行所属系列为空');
+    if(type==='数据'){
+      result.dates.push(d); result.groups.push(g); result.shares.push(numberOrNull(shares[i],i)); result.platformTotals.push(numberOrNull(platformTotals[i],i));
+    }else if(type==='事件'){
+      result.eventDates.push(d); result.eventGroups.push(g); result.eventTypes.push(eventTypes[i]==null?'':String(eventTypes[i])); result.eventNames.push(eventNames[i]==null?'':String(eventNames[i])); result.eventDescriptions.push(eventDescriptions[i]==null?'':String(eventDescriptions[i]));
+    }else throw Error('第'+(i+1)+'行记录类型须为 数据 或 事件');
+  });
+  return result;
+}
+var input = splitUnifiedInput(recordTypes, dates, groups, shares, platformTotals, eventTypes, eventNames, eventDescriptions);
+// Legacy internal arrays below are derived, not separate user inputs.
+dates=input.dates; groups=input.groups; shares=input.shares; platformTotals=input.platformTotals;
+var eventDates=input.eventDates, eventGroups=input.eventGroups;
+eventTypes=input.eventTypes; eventNames=input.eventNames; eventDescriptions=input.eventDescriptions;
+
+// ===== Generic processing =====
+function periodKey(v) {
+  var d = String(v).slice(0,10);
+  if (setting.period === 'month') return d.slice(0,7);
+  if (setting.period === 'week') {
+    var x = new Date(d+'T00:00:00Z');
+    x.setUTCDate(x.getUTCDate() - (x.getUTCDay()+6)%7);
+    return x.toISOString().slice(0,10);
+  }
+  return d;
+}
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function unique(a) {return Array.from(new Set(a));}
+function verify(a,arrays) {if(arrays.some(function(b){return b.length!==a.length;})) throw Error('输入字段数组长度不一致');}
+verify(dates,[groups,shares,platformTotals]); verify(eventDates,[eventGroups,eventTypes,eventNames,eventDescriptions]);
+var periods = unique(dates.map(periodKey)).sort();
+var names = unique(groups);
+var values = new Map();
+var eventMap = new Map();
+var key = function(a,b){return JSON.stringify([a,b]);};
+dates.forEach(function(d,i){var k=key(periodKey(d),groups[i]); if(values.has(k)) throw Error('同一周期、系列存在重复记录，请先汇总'); values.set(k,{share:shares[i]==null?null:Number(shares[i]),total:platformTotals[i]});});
+eventDates.forEach(function(d,i){var t=periodKey(d),g=eventGroups[i]; if(!periods.includes(t)||!names.includes(g)||(setting.eventTypes.length&&!setting.eventTypes.includes(eventTypes[i])))return; var k=key(t,g); if(!eventMap.has(k))eventMap.set(k,[]); eventMap.get(k).push({date:d,type:eventTypes[i],name:eventNames[i],description:eventDescriptions[i]});});
+eventMap.forEach(function(a){a.sort(function(x,y){return x.date.localeCompare(y.date);});});
+var trackBlock = names.length*(setting.trackHeight+setting.trackGap);
+var trackBottom=(setting.showZoom?91:60)+(setting.showEventLegend?setting.eventLegendHeight:0);
+var mainBottom=trackBottom+trackBlock+27;
+var grids=[{left:setting.left,right:setting.right,top:setting.top,bottom:mainBottom}];
+var axesX=[{type:'category',gridIndex:0,data:periods,boundaryGap:true,axisLabel:{color:setting.text,hideOverlap:true},axisLine:{lineStyle:{color:'#AEB7C1'}},axisTick:{show:false},axisPointer:{show:true,type:'line',lineStyle:{color:setting.secondary,type:'dashed'}}}];
+var axesY=[{type:'value',gridIndex:0,min:setting.yMin,max:setting.yMax,axisLabel:{color:setting.secondary,formatter:'{value}'+setting.unit},splitLine:{lineStyle:{color:setting.gridLine}},axisLine:{show:false},axisTick:{show:false}}];
+var series=[];
+function color(i){return setting.colors[i%setting.colors.length];}
+// Tooltip uses HTML rich formatting; source data remains unchanged.
+function fmt(v){return v==null||!isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:2});}
+function change(t,n){var i=periods.indexOf(t),a=values.get(key(t,n)),b=i>0?values.get(key(periods[i-1],n)):null;return a&&b&&a.share!=null&&b.share!=null?a.share-b.share:null;}
+function deltaHtml(v){if(v==null)return '<span style="color:#8493A2">无上期数据</span>';return '<span style="color:'+(v>0?setting.positive:v<0?setting.negative:setting.secondary)+'">'+(v>0?'▲ +':v<0?'▼ ?':'')+fmt(Math.abs(v))+' '+(setting.unit==='%'?'个百分点':esc(setting.unit))+'</span>';}
+function heading(t){return '<div style="font-weight:bold;font-size:15px;margin-bottom:6px">'+esc(t)+'</div>';}
+function separator(){return '<div style="border-top:1px solid #E5E9ED;margin:8px 0"></div>';}
+function metricRow(n,v,i,t){return '<div style="margin:8px 0"><span style="color:'+color(i)+'">●</span> '+esc(n)+'<b style="float:right">'+fmt(v)+esc(setting.unit)+'</b>'+(setting.unit==='%'&&v!=null?'<div style="height:5px;background:#E5E9ED;margin:5px 0"><div style="height:5px;width:'+Math.max(0,Math.min(100,v))+'%;background:'+color(i)+'"></div></div>':'')+'<span style="color:#8493A2">较上期：</span>'+deltaHtml(change(t,n))+'</div>';}
+function trendTooltip(p){var a=Array.isArray(p)?p:[p];if(!a.length)return '';var t=periodKey(a[0].axisValue||a[0].data[0]);var total=null;var html=heading(t)+'<div style="color:#8493A2">各系列使用份额</div>'+separator();names.forEach(function(n,i){var v=values.get(key(t,n));if(!v)return;if(total==null&&v.total!=null)total=v.total;html+=metricRow(n,v.share,i,t);});if(total!=null)html+=separator()+esc(setting.totalName)+'<b style="float:right">'+fmt(total)+' '+esc(setting.totalUnit)+'</b>';if(names.length===2){var x=values.get(key(t,names[0])),y=values.get(key(t,names[1]));if(x&&y&&x.share!=null&&y.share!=null)html+='<div style="margin-top:6px">'+esc(x.share>=y.share?names[0]:names[1])+'领先 '+esc(x.share>=y.share?names[1]:names[0])+'：<b>'+fmt(Math.abs(x.share-y.share))+' '+(setting.unit==='%'?'个百分点':esc(setting.unit))+'</b></div>';}var count=names.reduce(function(sum,n){return sum+(eventMap.get(key(t,n))||[]).length;},0);return '<div style="min-width:245px;max-width:340px">'+html+separator()+'<span style="color:#8493A2">本期收录事件：'+count+' 件 · 悬停事件图标查看详情</span></div>';}
+function eventTooltip(p){var t=p.data[0],g=p.data[4],i=names.indexOf(g),a=eventMap.get(key(t,g))||[],v=values.get(key(t,g));var html=heading(g+' · '+t)+'<span style="color:'+color(i)+'">'+a.length+' 件事件</span>'+separator();html+=a.map(function(e,j){return '<div style="margin:8px 0"><span style="color:#8493A2">'+esc(e.date)+' · '+esc(e.type)+'</span><br><b style="font-size:14px">'+esc(e.name)+'</b><br>'+(e.description?esc(e.description):'')+'</div>';}).join(separator());if(v)html+=separator()+'同期使用份额 <b style="color:'+color(i)+';float:right">'+fmt(v.share)+esc(setting.unit)+'</b><br>较上期：'+deltaHtml(change(t,g));return '<div style="min-width:245px;max-width:340px;white-space:normal">'+html+separator()+'<span style="font-size:10px;color:#8493A2">事件关联不代表因果关系。</span></div>';}
+function chipChildren(x,y,r,c){var z=r*.42, children=[{type:'rect',shape:{x:x-z,y:y-z,width:2*z,height:2*z,r:1},style:{fill:'none',stroke:c,lineWidth:1.15}}];for(var k=-1;k<=1;k++){var q=k*z*.62;[[x+q,y-z,x+q,y-z-2.2],[x+q,y+z,x+q,y+z+2.2],[x-z,y+q,x-z-2.2,y+q],[x+z,y+q,x+z+2.2,y+q]].forEach(function(l){children.push({type:'line',shape:{x1:l[0],y1:l[1],x2:l[2],y2:l[3]},style:{stroke:c,lineWidth:1}});});}children.forEach(function(el){el.emphasis={style:{stroke:'#fff'}};});return children;}
+names.forEach(function(n,i){series.push({name:n,type:setting.seriesType,xAxisIndex:0,yAxisIndex:0,data:periods.map(function(t){var a=values.get(key(t,n));return [t,a?a.share:null];}),symbol:'circle',symbolSize:6,connectNulls:false,lineStyle:{width:2.8,color:color(i)},itemStyle:{color:color(i)},emphasis:{focus:'none',scale:1.7},tooltip:{trigger:'axis'},label:{show:setting.showStartLabel&&setting.seriesType==='line',position:'left',color:color(i),fontWeight:'bold',formatter:function(p){return p.dataIndex===0&&p.value[1]!=null?fmt(p.value[1])+setting.unit:'';}},endLabel:setting.seriesType==='line'?{show:true,formatter:function(p){return p.value[1]+setting.unit;},color:color(i),fontWeight:'bold'}:undefined});});
+names.forEach(function(n,i){
+ var idx=i+1;var bottom=trackBottom+(names.length-1-i)*(setting.trackHeight+setting.trackGap);
+ grids.push({left:setting.left,right:setting.right,bottom:bottom,height:setting.trackHeight,show:true,backgroundColor:'rgba(132,147,162,0.055)',borderWidth:0});
+ axesX.push({type:'category',gridIndex:idx,data:periods,boundaryGap:true,axisLabel:{show:false},axisLine:{show:false},axisTick:{show:false},axisPointer:{show:true,label:{show:false},lineStyle:{type:'dashed',color:setting.secondary}}});
+ axesY.push({type:'value',gridIndex:idx,min:0,max:1,show:false});
+ var data=periods.filter(function(t){return eventMap.has(key(t,n));}).map(function(t){var a=eventMap.get(key(t,n));return [t,0.5,a.length,a.length>1?String(a.length):(setting.eventIcons[a[0].type]||'i'),n];});
+ series.push({name:n+' · 事件',type:'custom',coordinateSystem:'cartesian2d',xAxisIndex:idx,yAxisIndex:idx,clip:true,data:data,encode:{x:0,y:1},tooltip:{trigger:'item',formatter:eventTooltip},renderItem:function(params,api){var point=api.coord([api.value(0),api.value(1)]);var r=Math.min(setting.markerRadius,Math.max(3,api.size([1,0])[0]*0.40));if(point[0]<params.coordSys.x||point[0]>params.coordSys.x+params.coordSys.width)return;return {type:'group',children:[{type:'circle',shape:{cx:point[0],cy:point[1],r:r},style:{fill:'#fff',stroke:color(i),lineWidth:1.5},emphasis:{style:{fill:color(i)}}},...(api.value(3)==='chip'?chipChildren(point[0],point[1],r,color(i)):[{type:'text',style:{x:point[0],y:point[1],text:String(api.value(3)),fill:color(i),font:'bold '+Math.min(11,r+2)+'px sans-serif',align:'center',verticalAlign:'middle'},emphasis:{style:{fill:'#fff'}}}]) ]};}});
+});
+var graphics=[{type:'rect',left:20,top:14,shape:{width:20,height:4},style:{fill:'#D9544D'}},{type:'text',left:20,bottom:32,style:{text:setting.source,fill:setting.secondary,font:'11px sans-serif'}},{type:'text',left:20,bottom:15,style:{text:setting.note,fill:setting.secondary,font:'11px sans-serif'}}];
+names.forEach(function(n,i){graphics.push({type:'text',left:20,bottom:trackBottom+(names.length-1-i)*(setting.trackHeight+setting.trackGap)+(setting.trackHeight-12)/2,style:{text:n+'事件',fill:color(i),font:'12px sans-serif'}});});
+// V3: static event legend, independent of series legend and data filtering.
+if(setting.showEventLegend){
+ var legendColor=setting.secondary, legendR=8;
+ var legendChildren=[
+  {type:'circle',shape:{cx:9,cy:10,r:legendR},style:{fill:'#fff',stroke:legendColor,lineWidth:1.2}},
+  ...chipChildren(9,10,legendR,legendColor),
+  {type:'text',style:{x:23,y:10,text:'单个模型事件',fill:legendColor,font:'11px sans-serif',verticalAlign:'middle'}},
+  {type:'circle',shape:{cx:116,cy:10,r:legendR},style:{fill:'#fff',stroke:legendColor,lineWidth:1.2}},
+  {type:'text',style:{x:116,y:10,text:'2',fill:legendColor,font:'bold 10px sans-serif',align:'center',verticalAlign:'middle'}},
+  {type:'text',style:{x:130,y:10,text:'多个事件（数字为数量）',fill:legendColor,font:'11px sans-serif',verticalAlign:'middle'}},
+  {type:'text',style:{x:282,y:10,text:'悬停图标查看详情',fill:legendColor,font:'11px sans-serif',verticalAlign:'middle'}}
+ ];
+ graphics.push({type:'group',left:setting.left,bottom:(setting.showZoom?91:60)+2,silent:true,children:legendChildren});
+}
+var linked=axesX.map(function(_,i){return i;});
+option={backgroundColor:'transparent',animation:false,title:{text:setting.title,subtext:setting.subtitle,left:15,top:23,textStyle:{fontSize:20,color:setting.text},subtextStyle:{fontSize:12,color:setting.secondary}},legend:{data:names,top:78,left:setting.left,selectedMode:false,textStyle:{color:setting.text}},grid:grids,xAxis:axesX,yAxis:axesY,series:series,graphic:graphics,axisPointer:{link:[{xAxisIndex:linked}],label:{show:false}},tooltip:{trigger:'axis',formatter:trendTooltip,axisPointer:{type:'line'},backgroundColor:'#fff',borderColor:'#D9DEE3',textStyle:{color:setting.text,fontSize:12},confine:true,extraCssText:'box-shadow:0 3px 12px rgba(0,0,0,.10);'},dataZoom:setting.showZoom?[{type:'slider',xAxisIndex:linked,bottom:55,height:18,start:setting.zoomStart,end:setting.zoomEnd,filterMode:'none',showDetail:false,showDataShadow:false},{type:'inside',xAxisIndex:linked,start:setting.zoomStart,end:setting.zoomEnd,filterMode:'none'}]:[]};
+
+// Optional host interaction. No DOM required. ECharts editor exposes myChart.
+// A host that does not expose myChart still supports native linked axisPointer and tooltips.
+function bindEventTrackHover(chart){
+ if(!chart||typeof chart.on!=='function'||typeof chart.dispatchAction!=='function')return;
+ var slot='__eventTrackV2Handlers';var old=chart[slot];if(old)Object.keys(old).forEach(function(k){chart.off(k,old[k]);});
+ var active=[],current=null,busy=false;
+ function clear(){active.forEach(function(a){chart.dispatchAction({type:'downplay',seriesIndex:a[0],dataIndex:a[1]});});active=[];current=null;}
+ function highlight(t){if(busy||!periods.includes(t)||current===t)return;busy=true;try{clear();current=t;series.forEach(function(s,i){var j=s.data.findIndex(function(d){return d[0]===t&&d[1]!=null;});if(j>=0){chart.dispatchAction({type:'highlight',seriesIndex:i,dataIndex:j});active.push([i,j]);}});}finally{busy=false;}}
+ var handlers={updateAxisPointer:function(e){var axes=e.axesInfo||[];if(!axes.length)return;var a=axes.find(function(x){return x.axisDim==='x';});if(!a)return;var t=typeof a.value==='number'?periods[a.value]:String(a.value);highlight(t);},mouseover:function(e){if(e.componentType==='series'&&Array.isArray(e.data))highlight(String(e.data[0]));},globalout:function(){if(!busy)clear();}};
+ Object.keys(handlers).forEach(function(k){chart.on(k,handlers[k]);});chart[slot]=handlers;
+}
+if(typeof myChart!=='undefined'&&setting.enableHoverLink)bindEventTrackHover(myChart);

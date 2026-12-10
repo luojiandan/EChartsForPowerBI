@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中国非遗地理山脊图</title>
+<style>
+html,body,#chart{width:100%;height:100%;margin:0;padding:0}
+body{background:#fff;font-family:Arial,"Microsoft YaHei",sans-serif}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+</head>
+<body>
+<div id="chart"></div>
+<script>
+if (typeof echarts === 'undefined') {
+  document.getElementById('chart').textContent = 'ECharts 库加载失败，请检查网络连接。';
+} else {
+var myChart = echarts.init(document.getElementById('chart'), null, {renderer:'svg'});
+var option;
+// China ICH Geographic Ridgeline Map V0.4
+// ECharts 5/6 官方编辑器：直接复制整个 JS；需要 myChart 和网络访问权限。
+// 数据：国家级非物质文化遗产代表性项目统计表（2006–2021 五批），33个省级地区，3556子项。
+// 统计表：https://www.contmusic.com/kyguanwangmanbetx/uploadfile/file/20230317/f147f3933.pdf#page=117
+// 官方名录：https://www.ihchina.cn/project
+// 本版省级中心局部峰值模型，不是实际项目坐标的核密度图；可替换真实点位数组。
+// 地图来源 DataV GeoAtlas / Civitasv/DataV_GeoJSON；正式公开发布前需核验地图审图及授权。
+var setting = {
+  title: '如果文化有高度，中国的地图会是什么样子？',
+  subtitle: '五批国家级非遗代表性项目 · 2006—2021 · 省级数量局部峰值示意',
+  mapUrls: [
+    'https://raw.githubusercontent.com/Civitasv/DataV_GeoJSON/master/geojson_full/100000_full.json',
+    'https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json'
+  ],
+  // 若宿主已提供 GeoJSON 对象，可直接赋值以避免网络请求。
+  mapData: null,
+  left: 24, right: 24, top: 98, bottom: 68,
+  rowCount: 88, sampleStep: 0.075, bandwidth: 0.85,
+  pointBandwidth: 0.65, maxRise: 100, riseRatio: 0.17,
+  ridgeWidth: 1.3, baseWidth: 0.65, minColorRatio: 0.035,
+  colorMode: 'specialty', // specialty: 相对全国构成比；quantity: 数量最多
+  showHeightLegend: true, showLabels: true,
+  labelMode: 'all', // all / key / none；点位模式默认仍按 pointLabelCount 显示重点
+  labelFontSize: 11, labelShowValue: true, labelAvoidOverlap: true,
+  labelLeaderLine: true, labelGap: 4, labelMaxOffset: 105,
+  labelOutlineWidth: 4, // 白色描边总宽，文字外侧约2px
+  showNoDataLabel: true, noDataLabel: '暂无数据',
+  hoverRadius: 16, hoverMaxRadius: 46,
+  tooltipMode: 'richGraphic', // richGraphic: 图表内富文本面板；native: ECharts 原生简洁提示
+  tooltipWidth: 350,
+  pointSource: '用户提供的申报地区或单位点位数据',
+  pointLabelCount: 10,
+  keyNames: ['浙江','山东','山西','北京','四川','贵州','云南','新疆','陕西','广东','西藏'],
+  showInset: true,
+  colors: { background:'transparent', text:'#263238', secondary:'#8493A2', base:'#D0D5DA', accent:'#D9544D', groups:['#C39A42','#4B8873','#587BA7'] },
+  // 暂用三组类别色，待效果确认后再定稿；不表示正负变化。
+  groups: [
+    { name:'文学与表演', categories:['民间文学','传统音乐','传统舞蹈','传统戏剧','曲艺'] },
+    { name:'美术、技艺与医药', categories:['传统美术','传统技艺','传统医药'] },
+    { name:'民俗与传统体育', categories:['民俗','传统体育、游艺与杂技'] }
+  ]
+};
+var regions = ["浙江","浙江","浙江","浙江","浙江","浙江","浙江","浙江","浙江","浙江","山东","山东","山东","山东","山东","山东","山东","山东","山东","山东","山西","山西","山西","山西","山西","山西","山西","山西","山西","山西","广东","广东","广东","广东","广东","广东","广东","广东","广东","广东","河北","河北","河北","河北","河北","河北","河北","河北","河北","河北","江苏","江苏","江苏","江苏","江苏","江苏","江苏","江苏","江苏","江苏","贵州","贵州","贵州","贵州","贵州","贵州","贵州","贵州","贵州","贵州","四川","四川","四川","四川","四川","四川","四川","四川","四川","四川","福建","福建","福建","福建","福建","福建","福建","福建","福建","福建","云南","云南","云南","云南","云南","云南","云南","云南","云南","云南","湖北","湖北","湖北","湖北","湖北","湖北","湖北","湖北","湖北","湖北","新疆","新疆","新疆","新疆","新疆","新疆","新疆","新疆","新疆","新疆","湖南","湖南","湖南","湖南","湖南","湖南","湖南","湖南","湖南","湖南","河南","河南","河南","河南","河南","河南","河南","河南","河南","河南","北京","北京","北京","北京","北京","北京","北京","北京","北京","北京","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","内蒙古","西藏","西藏","西藏","西藏","西藏","西藏","西藏","西藏","西藏","西藏","安徽","安徽","安徽","安徽","安徽","安徽","安徽","安徽","安徽","安徽","陕西","陕西","陕西","陕西","陕西","陕西","陕西","陕西","陕西","陕西","青海","青海","青海","青海","青海","青海","青海","青海","青海","青海","江西","江西","江西","江西","江西","江西","江西","江西","江西","江西","甘肃","甘肃","甘肃","甘肃","甘肃","甘肃","甘肃","甘肃","甘肃","甘肃","上海","上海","上海","上海","上海","上海","上海","上海","上海","上海","辽宁","辽宁","辽宁","辽宁","辽宁","辽宁","辽宁","辽宁","辽宁","辽宁","广西","广西","广西","广西","广西","广西","广西","广西","广西","广西","吉林","吉林","吉林","吉林","吉林","吉林","吉林","吉林","吉林","吉林","重庆","重庆","重庆","重庆","重庆","重庆","重庆","重庆","重庆","重庆","天津","天津","天津","天津","天津","天津","天津","天津","天津","天津","海南","海南","海南","海南","海南","海南","海南","海南","海南","海南","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","黑龙江","宁夏","宁夏","宁夏","宁夏","宁夏","宁夏","宁夏","宁夏","宁夏","宁夏","香港","香港","香港","香港","香港","香港","香港","香港","香港","香港","澳门","澳门","澳门","澳门","澳门","澳门","澳门","澳门","澳门","澳门"];
+var regionCodes = ["330000","330000","330000","330000","330000","330000","330000","330000","330000","330000","370000","370000","370000","370000","370000","370000","370000","370000","370000","370000","140000","140000","140000","140000","140000","140000","140000","140000","140000","140000","440000","440000","440000","440000","440000","440000","440000","440000","440000","440000","130000","130000","130000","130000","130000","130000","130000","130000","130000","130000","320000","320000","320000","320000","320000","320000","320000","320000","320000","320000","520000","520000","520000","520000","520000","520000","520000","520000","520000","520000","510000","510000","510000","510000","510000","510000","510000","510000","510000","510000","350000","350000","350000","350000","350000","350000","350000","350000","350000","350000","530000","530000","530000","530000","530000","530000","530000","530000","530000","530000","420000","420000","420000","420000","420000","420000","420000","420000","420000","420000","650000","650000","650000","650000","650000","650000","650000","650000","650000","650000","430000","430000","430000","430000","430000","430000","430000","430000","430000","430000","410000","410000","410000","410000","410000","410000","410000","410000","410000","410000","110000","110000","110000","110000","110000","110000","110000","110000","110000","110000","150000","150000","150000","150000","150000","150000","150000","150000","150000","150000","540000","540000","540000","540000","540000","540000","540000","540000","540000","540000","340000","340000","340000","340000","340000","340000","340000","340000","340000","340000","610000","610000","610000","610000","610000","610000","610000","610000","610000","610000","630000","630000","630000","630000","630000","630000","630000","630000","630000","630000","360000","360000","360000","360000","360000","360000","360000","360000","360000","360000","620000","620000","620000","620000","620000","620000","620000","620000","620000","620000","310000","310000","310000","310000","310000","310000","310000","310000","310000","310000","210000","210000","210000","210000","210000","210000","210000","210000","210000","210000","450000","450000","450000","450000","450000","450000","450000","450000","450000","450000","220000","220000","220000","220000","220000","220000","220000","220000","220000","220000","500000","500000","500000","500000","500000","500000","500000","500000","500000","500000","120000","120000","120000","120000","120000","120000","120000","120000","120000","120000","460000","460000","460000","460000","460000","460000","460000","460000","460000","460000","230000","230000","230000","230000","230000","230000","230000","230000","230000","230000","640000","640000","640000","640000","640000","640000","640000","640000","640000","640000","810000","810000","810000","810000","810000","810000","810000","810000","810000","810000","820000","820000","820000","820000","820000","820000","820000","820000","820000","820000"];
+var categories = ["民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗","民间文学","传统音乐","传统舞蹈","传统戏剧","曲艺","传统体育、游艺与杂技","传统美术","传统技艺","传统医药","民俗"];
+var values = [24,15,18,25,28,12,30,54,12,39,27,18,13,33,13,15,28,19,6,14,10,18,14,38,11,6,19,35,8,23,4,13,32,21,5,5,32,18,10,25,5,23,11,36,9,24,15,21,4,14,11,21,9,22,10,2,31,38,6,11,11,20,17,14,3,4,12,31,9,38,7,23,20,11,6,4,25,38,3,16,3,9,8,24,7,7,19,33,6,29,19,14,30,17,2,2,6,24,6,25,21,28,12,25,13,4,14,10,6,12,19,28,16,0,5,9,9,25,7,22,9,16,13,32,6,4,15,19,6,17,10,13,10,29,5,10,14,14,6,14,8,4,9,5,7,12,18,41,9,7,8,23,5,5,6,9,9,15,7,19,3,6,33,9,1,2,12,18,9,12,5,9,10,25,2,4,9,25,3,7,7,15,6,18,8,2,12,12,2,9,9,15,9,3,4,3,11,11,6,17,1,7,11,17,6,1,11,21,1,12,7,12,11,11,7,1,8,12,2,12,2,9,4,7,5,4,10,19,11,5,6,9,9,10,12,2,14,4,2,8,6,9,9,7,3,1,3,8,1,23,2,10,6,3,6,5,2,6,3,12,3,14,4,3,6,1,7,7,4,4,1,5,1,4,7,8,3,8,8,2,0,11,3,6,0,0,2,12,0,10,1,7,1,3,7,1,6,6,2,8,1,3,1,1,1,0,5,7,4,5,0,2,1,1,0,0,0,2,0,6,0,1,0,2,1,0,1,2,0,4];
+
+// 可选：真实点位模式，五个平行数组；每条记录可为一个子项，或同坐标同门类的汇总。
+// 经度、纬度采用 WGS84；value 是子项数。空数组时沿用省级示意数据。
+var pointNames = [], pointLongitudes = [], pointLatitudes = [], pointCategories = [], pointValues = [];
+
+(function () {
+  var C = setting.colors;
+  var projectionFactor = Math.cos(35 * Math.PI / 180);
+  function project(p) { return [p[0] * projectionFactor, p[1]]; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  var pointMode = pointNames.length > 0;
+  var chart = typeof myChart !== 'undefined' ? myChart : null;
+  var richTooltip = setting.tooltipMode === 'richGraphic' && chart && typeof chart.getZr === 'function' &&
+    typeof echarts !== 'undefined' && echarts.graphic && echarts.graphic.Group && echarts.graphic.Text && echarts.graphic.Rect;
+  // 重复执行时只清理本案例的监听器与提示层，不影响宿主自身事件。
+  if(chart && typeof chart.__ichTooltipCleanup === 'function') chart.__ichTooltipCleanup();
+  function baseOption() {
+    return {
+      backgroundColor: C.background,
+      animation: false,
+      title: {text:setting.title, subtext:pointMode?'五批国家级非遗 · 申报地区或单位点位 · 空间平滑':setting.subtitle, left:setting.left, top:20,
+        textStyle:{fontSize:20,fontWeight:700,color:C.text}, subtextStyle:{fontSize:12,color:C.secondary}, itemGap:6},
+      tooltip:{show:!richTooltip, trigger:'item', renderMode:'richText', backgroundColor:'#FFFFFF', borderColor:'#E5E9ED', textStyle:{color:C.text,fontSize:12}, confine:true},
+      graphic:[
+        {type:'rect',left:setting.left,top:14,shape:{width:19,height:4},style:{fill:C.accent},silent:true},
+        {type:'text',left:setting.left,bottom:46,style:{text:pointMode?'线条高度：点位子项数高斯加权和（非实际海拔）；颜色：'+(setting.colorMode==='specialty'?'相对类别特色':'数量最多类别'):'线条高度：省级非遗子项数量经局部峰值模型映射（非海拔、非点位密度）；颜色：'+(setting.colorMode==='specialty'?'相对类别特色':'数量最多类别'),fill:C.secondary,fontSize:11},silent:true},
+        {type:'text',left:setting.left,bottom:30,style:{text:'数据来源：'+(pointMode?setting.pointSource:'中国非物质文化遗产网五批名录统计表')+'；地图：DataV GeoAtlas（调试用）',fill:C.secondary,fontSize:10},silent:true},
+        {type:'text',left:setting.left,bottom:14,style:{text:pointMode?'统计说明：以输入点位为准，申报地区或单位不等同于实际传承范围。':'统计说明：33个省级地区共3556子项；中直单位47、兵团7单列未绘；台湾暂无数据。',fill:C.secondary,fontSize:10},silent:true}
+      ],series:[]
+    };
+  }
+  var init=baseOption();
+  init.graphic.push({id:'status',type:'text',left:'center',top:'middle',style:{text:'正在加载中国地图边界…',fill:C.secondary,fontSize:14}});
+  option=init;
+
+  function createModel(geo) {
+    if (!geo || !Array.isArray(geo.features)) throw new Error('GeoJSON格式不正确');
+    if (![regionCodes.length,categories.length,values.length].every(function(n){return n===regions.length;})) throw new Error('输入数组长度不一致');
+    var stats=Object.create(null), groupIndex=Object.create(null);
+    setting.groups.forEach(function(g,i){g.categories.forEach(function(c){groupIndex[c]=i;});});
+    for(var i=0;i<regions.length;i++){
+      var code=String(regionCodes[i]), v=Number(values[i]);
+      if(!Number.isFinite(v)||v<0)continue;
+      if(!stats[code])stats[code]={name:regions[i],total:0,groups:setting.groups.map(function(){return 0;}),details:[]};
+      var s=stats[code]; s.total+=v; s.details.push([categories[i],v]);
+      if(groupIndex[categories[i]]!==undefined)s.groups[groupIndex[categories[i]]]+=v;
+    }
+    var land=[], insetLines=[], sites=[], missing=[], missingSites=[], matched=new Set();
+    function polygonRings(geom){if(!geom)return [];if(geom.type==='Polygon')return [geom.coordinates];if(geom.type==='MultiPolygon')return geom.coordinates;return [];}
+    function geoLines(geom){if(!geom)return [];if(geom.type==='LineString')return [geom.coordinates];if(geom.type==='MultiLineString')return geom.coordinates;if(geom.type==='GeometryCollection')return geom.geometries.flatMap(geoLines);return polygonRings(geom).flatMap(function(p){return p;});}
+    geo.features.forEach(function(f){
+      var p=f.properties||{}, code=String(p.adcode||p.code||''), isProvince=/^(11|12|13|14|15|21|22|23|31|32|33|34|35|36|37|41|42|43|44|45|46|50|51|52|53|54|61|62|63|64|65|71|81|82)0000$/.test(code);
+      // 所有原始边界均保留到南海插图（由窗口裁切）；不人为补画海域线。
+      geoLines(f.geometry).forEach(function(r){if(r.some(function(q){return q[1]<25&&q[0]>103;}))insetLines.push(r.map(project));});
+      if(!isProvince)return;
+      var polys=polygonRings(f.geometry), mainPolys=[];
+      polys.forEach(function(poly){
+        if(!poly.length||!poly[0].some(function(q){return q[1]>=17.5;}))return;
+        var rings=poly.map(function(r){return r.map(project);});
+        land.push(rings);mainPolys.push(rings);
+        if(!stats[code])missing.push(rings);
+      });
+      if(!mainPolys.length)return;
+      if(!stats[code] && code!=='710000')return;
+      var center=p.centroid||p.center||p.cp;
+      if(!Array.isArray(center)||center.length<2){
+        var r=mainPolys[0][0]; center=[r.reduce(function(a,q){return a+q[0];},0)/r.length/projectionFactor,r.reduce(function(a,q){return a+q[1];},0)/r.length];
+      }
+      if(!center.every(Number.isFinite))return;
+      if(!stats[code]){missingSites.push({name:'台湾',code:code,point:project(center),noData:true});return;}
+      var s=stats[code];s.point=project(center);s.code=code;sites.push(s);matched.add(code);
+    });
+    if(!land.length||(!pointMode&&sites.length<20))throw new Error('地图行政区编码不匹配，仅匹配 '+sites.length+' 个地区');
+    var bounds={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+    land.forEach(function(poly){poly[0].forEach(function(q){if(q[1]<17.5)return;bounds.minX=Math.min(bounds.minX,q[0]);bounds.maxX=Math.max(bounds.maxX,q[0]);bounds.minY=Math.min(bounds.minY,q[1]);bounds.maxY=Math.max(bounds.maxY,q[1]);});});
+    function intervals(poly,y){
+      var xs=[];
+      poly.forEach(function(ring){for(var i=0,j=ring.length-1;i<ring.length;j=i++){
+        var a=ring[j],b=ring[i];if((a[1]>y)!==(b[1]>y))xs.push(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]));
+      }});
+      xs.sort(function(a,b){return a-b;});var seg=[];
+      for(var k=0;k+1<xs.length;k+=2)if(xs[k+1]-xs[k]>0.00001)seg.push([xs[k],xs[k+1]]);
+      return seg;
+    }
+    function merge(seg){seg.sort(function(a,b){return a[0]-b[0];});var out=[];seg.forEach(function(s){var last=out[out.length-1];if(last&&s[0]<=last[1]+0.0001)last[1]=Math.max(last[1],s[1]);else out.push(s.slice());});return out;}
+    // 有真实点位时切换为点位加权场。省级模式使用局部峰值，避免相邻省份堆成高原。
+    if(pointMode){
+      if(![pointLongitudes,pointLatitudes,pointCategories,pointValues].every(function(a){return a.length===pointNames.length;}))throw new Error('点位数组长度不一致');
+      var byLocation=Object.create(null);
+      for(var pi=0;pi<pointNames.length;pi++){
+        var lon=Number(pointLongitudes[pi]),lat=Number(pointLatitudes[pi]),v=Number(pointValues[pi]),cat=pointCategories[pi],gi=groupIndex[cat];
+        if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<73||lon>136||lat<3||lat>54||!Number.isFinite(v)||v<=0||gi===undefined)throw new Error('无效点位记录 '+(pi+1));
+        var key=lon+'|'+lat, t=byLocation[key];
+        if(!t)t=byLocation[key]={name:String(pointNames[pi]),point:project([lon,lat]),total:0,groups:setting.groups.map(function(){return 0;}),detailMap:Object.create(null),code:key};
+        t.total+=v;t.groups[gi]+=v;t.detailMap[cat]=(t.detailMap[cat]||0)+v;
+      }
+      sites=Object.keys(byLocation).map(function(k){var t=byLocation[k];t.details=Object.keys(t.detailMap).map(function(c){return [c,t.detailMap[c]];});return t;});
+      missing=[];missingSites=[];
+    }
+    var totals=setting.groups.map(function(){return 0;}), nationalTotal=0;
+    sites.forEach(function(s){nationalTotal+=s.total;s.groups.forEach(function(v,k){totals[k]+=v;});});
+    var shares=totals.map(function(v){return v/(nationalTotal||1);});
+    function dominant(gs,sum){var g=0,best=-Infinity;gs.forEach(function(v,k){var score=setting.colorMode==='specialty'?(shares[k]>0?v/(sum||1)/shares[k]:0):v;if(score>best){best=score;g=k;}});return g;}
+    var bw=Math.max(.2,Number(pointMode?setting.pointBandwidth:setting.bandwidth)||.85), radius=3*bw,radius2=radius*radius;
+    // 空间桶索引：真实点位模式也只访问附近点。
+    var buckets=Object.create(null);
+    sites.forEach(function(s){var key=Math.floor(s.point[0]/radius)+'|'+Math.floor(s.point[1]/radius);(buckets[key]||(buckets[key]=[])).push(s);});
+    function field(x,y){
+      var gs=setting.groups.map(function(){return 0;}), sum=0, peak=0, winner=null, ix=Math.floor(x/radius),iy=Math.floor(y/radius);
+      for(var a=ix-1;a<=ix+1;a++)for(var b=iy-1;b<=iy+1;b++){
+        var list=buckets[a+'|'+b]||[];
+        list.forEach(function(s){var dx=x-s.point[0],dy=y-s.point[1],d2=dx*dx+dy*dy;if(d2>=radius2)return;
+          // 截断高斯在半径边界连续收敛到0，避免突变。
+          var w=(Math.exp(-d2/(2*bw*bw))-Math.exp(-4.5))/(1-Math.exp(-4.5)), v=s.total*w;
+          if(v>peak){peak=v;winner=s;}sum+=v;s.groups.forEach(function(n,k){gs[k]+=n*w;});
+        });
+      }
+      return pointMode?[sum,dominant(gs,sum)]:[peak,winner?dominant(winner.groups,winner.total):0];
+    }
+    var rows=[], max=0, count=Math.max(20,Math.min(240,Math.round(setting.rowCount))), dy=(bounds.maxY-bounds.minY)/count, step=Math.max(.035,setting.sampleStep);
+    for(var ri=0;ri<count;ri++){
+      var y=bounds.maxY-(ri+.5)*dy;
+      var seg=merge(land.flatMap(function(p){return intervals(p,y);}));
+      var no=merge(missing.flatMap(function(p){return intervals(p,y);}));
+      var line=[];
+      seg.forEach(function(s){var n=Math.max(1,Math.ceil((s[1]-s[0])/step)), points=[];
+        for(var j=0;j<=n;j++){var x=s[0]+(s[1]-s[0])*j/n;var value=no.some(function(q){return x>=q[0]&&x<=q[1];})?[0,0]:field(x,y);
+          // 基线按真实陆地交点截断；不强制高度回落，避免沿海产生假悬崖。
+          var h=value[0];max=Math.max(max,h);points.push([x,h,value[1]]);
+        }line.push(points);
+      });rows.push({y:y,lines:line,maxHeight:line.reduce(function(mx,pts){return pts.reduce(function(a,p){return Math.max(a,p[1]);},mx);},0)});
+    }
+    // 省级模式使用固定统计最大值归一化，点位模式用扫描场最大值。
+    var domainMax=pointMode?Math.max(1,max):Math.max(1,...sites.map(function(s){return s.total;}));
+    var legendStep=domainMax<=5?1:Math.pow(10,Math.floor(Math.log10(domainMax/4)));
+    legendStep=Math.max(1,Math.ceil(domainMax/4/legendStep)*legendStep);
+    var heightMax=Math.ceil(domainMax/legendStep)*legendStep;
+    var labelSites=setting.labelMode==='none'||!setting.showLabels?[]:pointMode?sites.slice().sort(function(a,b){return b.total-a.total;}).slice(0,setting.pointLabelCount):setting.labelMode==='key'?sites.filter(function(s){return setting.keyNames.indexOf(s.name)>=0;}):sites.slice();
+    var noDataLabels=(!pointMode&&setting.showLabels&&setting.showNoDataLabel&&setting.labelMode!=='none')?missingSites.filter(function(s){return setting.labelMode!=='key'||setting.keyNames.indexOf(s.name)>=0;}):[];
+    return {bounds:bounds,rows:rows,max:heightMax,legendStep:legendStep,sites:sites,labelSites:new Set(labelSites),noDataLabels:noDataLabels,insetLines:insetLines,matched:matched.size,field:field,shares:shares};
+  }
+  function layout(api,m){
+    var w=api.getWidth(),h=api.getHeight(),b=m.bounds;
+    if(m._layout&&m._layout.w===w&&m._layout.h===h)return m._layout;
+    var rise=Math.min(setting.maxRise,Math.max(12,(h-setting.top-setting.bottom)*setting.riseRatio));
+    var spanX=b.maxX-b.minX,spanY=b.maxY-b.minY;
+    var ww=Math.max(1,w-setting.left-setting.right-20);
+    // 只保留实际山脊所需的顶部空间，不再预留整段最大高度。
+    function upper(s){return m.rows.reduce(function(v,r){return Math.min(v,(b.maxY-r.y)*s-rise*r.maxHeight/m.max);},0);}
+    function fit(hh){var lo=0,hi=Math.min(ww/spanX,Math.max(1,hh)/spanY);for(var i=0;i<28;i++){var mid=(lo+hi)/2;if(spanY*mid-upper(mid)<=hh)lo=mid;else hi=mid;}return lo;}
+    var top=setting.top+18,bottom=setting.bottom+18;
+    var scale=fit(Math.max(1,h-top-bottom));
+    var legendN=Math.round(m.max/m.legendStep),legendW=legendN*42;
+    // 狭窄画布为图例和南海插图留出独立底部空间，宽屏仍置于两侧。
+    var side=(w-spanX*scale)/2-setting.left;
+    var footerMode=side<Math.max(setting.showHeightLegend?legendW+15:0,setting.showInset?132:0);
+    if(footerMode){var extra=Math.min(146,Math.max(setting.showHeightLegend?rise+28:0,setting.showInset?106:0),Math.max(0,h-top-bottom-105));bottom+=extra;scale=fit(Math.max(1,h-top-bottom));}
+    var minY=upper(scale),realH=spanY*scale-minY;
+    var x0=setting.left+10+(ww-spanX*scale)/2,y0=top+(Math.max(1,h-top-bottom)-realH)/2-minY;
+    var l={w:w,h:h,rise:rise,s:scale,x:function(x){return x0+(x-b.minX)*scale;},y:function(y){return y0+(b.maxY-y)*scale;},x0:x0,y0:y0,mapBottom:y0+spanY*scale,mapRight:x0+spanX*scale,footerMode:footerMode};
+    m._layout=l;return l;
+  }
+  function anchor(s,l,m){return [l.x(s.point[0]),l.y(s.point[1])-l.rise*m.field(s.point[0],s.point[1])[0]/m.max];}
+  function labelText(s){return s.noData?s.name+'（'+setting.noDataLabel+'）':s.name+(setting.labelShowValue?' '+s.total:'');}
+  function textWidth(t,font){return Array.from(t).reduce(function(n,c){return n+(/[\u0000-\u00ff]/.test(c)?font*.64:font);},0)+8;}
+  function overlap(a,b,g){return Math.max(0,Math.min(a.x+a.w+g,b.x+b.w)-Math.max(a.x-g,b.x))*Math.max(0,Math.min(a.y+a.h+g,b.y+b.h)-Math.max(a.y-g,b.y));}
+  function computeLabels(m,l){
+    if(l.labels)return l.labels;
+    var out=new Map(),chosen=[],font=setting.labelFontSize, gap=setting.labelGap;
+    var all=m.sites.map(function(s){return {s:s,p:anchor(s,l,m)};});
+    var minX=setting.left,maxX=l.w-setting.right,minY=setting.top+2,maxY=l.h-setting.bottom-2;
+    // 避开图例、南海插图，以及其他省份的峰顶；小区域优先分配位置。
+    var reserved=[];
+    if(setting.showHeightLegend){var lg=heightLegendLayout(l,m);reserved.push({x:lg.x-4,y:lg.y-l.rise-20,w:lg.n*lg.gap+10,h:l.rise+42});}
+    if(setting.showInset){var ins=insetLayout(l);reserved.push({x:ins.x-3,y:ins.y-3,w:ins.w+6,h:ins.h+6});}
+    var ordered=all.filter(function(a){return m.labelSites.has(a.s);}).sort(function(a,b){return a.s.total-b.s.total;});
+    // 无数据标注最后布局，不改变原33个地区的标注顺序或山脊。
+    m.noDataLabels.forEach(function(s){ordered.push({s:s,p:[l.x(s.point[0]),l.y(s.point[1])]});});
+    ordered.forEach(function(a){
+      var label=labelText(a.s),w=textWidth(label,font),h=font+6,px=a.p[0],py=a.p[1];
+      var initial={x:px-w/2,y:py-h-6,w:w,h:h};
+      var best=initial,bestScore=Infinity;
+      function tryPos(cx,cy){var r={x:Math.max(minX,Math.min(maxX-w,cx-w/2)),y:Math.max(minY,Math.min(maxY-h,cy-h/2)),w:w,h:h};
+        var dx=r.x+w/2-px,dy=r.y+h/2-(py-h/2-6),cost=Math.hypot(dx,dy);
+        chosen.forEach(function(b){cost+=overlap(r,b,gap)*120;});reserved.forEach(function(b){cost+=overlap(r,b,3)*150;});
+        all.forEach(function(b){if(b.s!==a.s)cost+=overlap(r,{x:b.p[0]-4,y:b.p[1]-4,w:8,h:8},2)*35;});
+        if(cost<bestScore){bestScore=cost;best=r;}
+      }
+      if(setting.labelAvoidOverlap){
+        tryPos(px,py-h/2-6);
+        for(var d=18;d<=Math.max(18,setting.labelMaxOffset);d+=12){for(var i=0;i<16;i++){var angle=-Math.PI/2+i*Math.PI/8;tryPos(px+Math.cos(angle)*d,py+Math.sin(angle)*d);}}
+        // 极密集时扩大搜索范围，优先保证不隐藏地区名称。
+        if(chosen.some(function(b){return overlap(best,b,gap)>0;}))for(var rr=setting.labelMaxOffset+12;rr<=Math.max(180,setting.labelMaxOffset+72);rr+=18){for(var j=0;j<24;j++){var aa=j*Math.PI/12;tryPos(px+Math.cos(aa)*rr,py+Math.sin(aa)*rr);}}
+      }else best=initial;
+      chosen.push(best);out.set(a.s,{rect:best,anchor:a.p,label:label,leader:Math.hypot(best.x-initial.x,best.y-initial.y)>9});
+    });l.labels=out;return out;
+  }
+  function heightLegendLayout(l,m){
+    var n=Math.round(m.max/m.legendStep),gap=Math.min(42,Math.max(20,(l.w-setting.left-setting.right-(setting.showInset&&l.footerMode?140:0))/Math.max(n,1)));
+    var x=l.footerMode?setting.left+2:Math.max(setting.left+2,l.x0-n*gap-24);
+    var y=l.footerMode?l.h-setting.bottom-17:Math.min(l.h-setting.bottom-17,l.mapBottom-8);
+    return {n:n,gap:gap,x:x,y:y};
+  }
+  function insetLayout(l){var w=Math.min(126,l.w*.18),h=Math.min(146,(l.h-setting.top-setting.bottom)*.32,l.footerMode?Math.max(48,l.h-setting.bottom-l.mapBottom-8):146);return {w:w,h:h,x:l.w-setting.right-w,y:l.h-setting.bottom-h};}
+  function textEl(x,y,text,style){return {type:'text',silent:true,style:Object.assign({x:x,y:y,text:text,fill:C.text,font:'12px sans-serif',verticalAlign:'middle'},style||{})};}
+  function lineEl(points,color,width){return {type:'polyline',silent:true,shape:{points:points},style:{stroke:color,fill:null,lineWidth:width,lineJoin:'round',lineCap:'round'}};}
+  function buildOption(m){
+    var o=baseOption();
+    var legendX=setting.left;
+    setting.groups.forEach(function(g,i){o.graphic.push({type:'group',left:legendX,top:79,silent:true,children:[{type:'line',shape:{x1:0,y1:6,x2:18,y2:6},style:{stroke:C.groups[i],lineWidth:2}},textEl(23,6,g.name,{font:'11px sans-serif',fill:C.groups[i]})]});legendX+=i===0?122:157;});
+    o.graphic.push({type:'text',left:legendX+8,top:82,silent:true,style:{text:setting.colorMode==='specialty'?'颜色：相对全国构成的特色类别':'颜色：数量最多类别',fontSize:11,fill:C.secondary}});
+    o.series=[{
+      name:'山脊',type:'custom',coordinateSystem:'none',silent:true,animation:false,progressive:0,z:2,
+      data:m.rows.map(function(_,i){return [i];}),
+      renderItem:function(params,api){var row=m.rows[api.value(0)],l=layout(api,m),children=[];
+        row.lines.forEach(function(points){
+          var base=l.y(row.y), pts=points.map(function(p){return [l.x(p[0]),base-l.rise*p[1]/m.max];});
+          if(pts.length<2)return;
+          // 白色薄遮罩实现从北到南的层次遮挡，底图仍为透明。
+          children.push({type:'polygon',silent:true,shape:{points:[[pts[0][0],base]].concat(pts,[[pts[pts.length-1][0],base]])},style:{fill:'#FFFFFF',stroke:null}});
+          var current=null, run=[];
+          function flush(){if(run.length>1)children.push(lineEl(run,current,current===C.base?setting.baseWidth:setting.ridgeWidth));}
+          for(var j=0;j<pts.length-1;j++){
+            var p=points[j],q=points[j+1],col=Math.max(p[1],q[1])/m.max<setting.minColorRatio?C.base:C.groups[p[1]>=q[1]?p[2]:q[2]];
+            if(col!==current){flush();current=col;run=[pts[j],pts[j+1]];}else run.push(pts[j+1]);
+          }flush();
+        });return {type:'group',children:children};
+      }
+    },{
+      id:'ich-detail',name:'地区明细',type:'custom',coordinateSystem:'none',z:6,animation:false,progressive:0,
+      data:m.sites.map(function(s,i){return {name:s.name,value:[i,s.total]};}),
+      tooltip:{show:!richTooltip,renderMode:'richText',formatter:function(p){var s=m.sites[p.value[0]],lines=[s.name+'  |  '+s.total+' 项',pointMode?'输入点位汇总':'省级汇总，非点位统计','三大类别  /  数量  /  占比'];
+        setting.groups.forEach(function(g,k){var v=s.groups[k],pct=s.total?v/s.total*100:0,lq=m.shares[k]>0?pct/100/m.shares[k]:0;lines.push(g.name+'  |  '+v+'  |  '+pct.toFixed(1)+'%'+(setting.colorMode==='specialty'?'  |  '+lq.toFixed(2)+'倍':''));});
+        lines.push('十大门类明细');s.details.slice().sort(function(a,b){return b[1]-a[1];}).forEach(function(d){lines.push(d[0]+'  |  '+d[1]+'  |  '+(s.total?d[1]/s.total*100:0).toFixed(1)+'%');});return lines.join('\n');}},
+      renderItem:function(params,api){var s=m.sites[api.value(0)],l=layout(api,m),a=anchor(s,l,m),x=a[0],y=a[1],children=[];
+        // 峰顶到地理基线的椭圆交互范围；临近地区限制横向半径，避免吞掉小省份。
+        var nearest=m.sites.reduce(function(d,t){if(t===s)return d;var b=anchor(t,l,m);return Math.min(d,Math.hypot(x-b[0],y-b[1]));},Infinity);
+        var rx=Math.max(8,Math.min(setting.hoverMaxRadius,Math.max(setting.hoverRadius,l.s*(pointMode?setting.pointBandwidth:setting.bandwidth)*.95),nearest*.48));
+        var base=l.y(s.point[1]),cy=(y+base)/2,ry=Math.max(rx,(base-y)/2+9),poly=[];
+        for(var i=0;i<32;i++){var angle=i*Math.PI/16;poly.push([x+rx*Math.cos(angle),cy+ry*Math.sin(angle)]);}
+        children.push({type:'polygon',name:'peak-hit',shape:{points:poly},style:{fill:'rgba(0,0,0,0.001)'},emphasis:{style:{fill:'rgba(38,50,56,0.001)'}}});
+        children.push({type:'circle',silent:true,shape:{cx:x,cy:y,r:3},style:{fill:'transparent'},emphasis:{style:{fill:C.text,stroke:'#FFFFFF',lineWidth:1}}});
+        var label=computeLabels(m,l).get(s);
+        if(label){var r=label.rect,tx=r.x+r.w/2,ty=r.y+r.h/2;
+          if(setting.labelLeaderLine&&label.leader){var ex=Math.max(r.x,Math.min(r.x+r.w,x)),ey=Math.max(r.y,Math.min(r.y+r.h,y));children.push(lineEl([[x,y],[ex,ey]],'#AEB7C1',.8));}
+          children.push({type:'rect',name:'label-hit',z2:3,shape:{x:r.x,y:r.y,width:r.w,height:r.h},style:{fill:'rgba(0,0,0,0.001)'},emphasis:{style:{fill:'rgba(0,0,0,0.001)'}}});
+          var t=textEl(tx,ty,label.label,{font:'bold '+setting.labelFontSize+'px sans-serif',align:'center',verticalAlign:'middle',stroke:'#FFFFFF',lineWidth:setting.labelOutlineWidth,strokeFirst:true,lineJoin:'round',fill:C.text});t.z2=4;children.push(t);
+        }
+        return {type:'group',children:children};
+      }
+    }];
+    if(m.noDataLabels.length)o.series.push({name:'无数据地区标注',type:'custom',coordinateSystem:'none',silent:true,z:7,animation:false,data:m.noDataLabels.map(function(_,i){return [i];}),renderItem:function(params,api){
+      var s=m.noDataLabels[api.value(0)],l=layout(api,m),label=computeLabels(m,l).get(s);
+      if(!label)return;
+      var r=label.rect,x=label.anchor[0],y=label.anchor[1],children=[];
+      if(setting.labelLeaderLine&&label.leader){var ex=Math.max(r.x,Math.min(r.x+r.w,x)),ey=Math.max(r.y,Math.min(r.y+r.h,y));children.push(lineEl([[x,y],[ex,ey]],'#AEB7C1',.8));}
+      children.push(textEl(r.x+r.w/2,r.y+r.h/2,label.label,{font:setting.labelFontSize+'px sans-serif',align:'center',verticalAlign:'middle',stroke:'#FFFFFF',lineWidth:setting.labelOutlineWidth,strokeFirst:true,lineJoin:'round',fill:C.secondary}));
+      return {type:'group',children:children};
+    }});
+    if(setting.showHeightLegend)o.series.push({name:'高度图例',type:'custom',coordinateSystem:'none',silent:true,z:8,data:[0],renderItem:function(params,api){
+      var l=layout(api,m), children=[], lg=heightLegendLayout(l,m),gap=lg.gap,n=lg.n,x=lg.x,y=lg.y;
+      // 与主图共用同一线性高度比例，不单独夸张图例山峰。
+      for(var i=1;i<=n;i++){
+        var cx=x+(i-.5)*gap, val=i*m.legendStep, height=l.rise*val/m.max, pts=[];
+        for(var j=0;j<=36;j++){var dx=(j/36-.5)*gap*.94, t=dx/(gap*.47);var f=(Math.exp(-4*t*t)-Math.exp(-4))/(1-Math.exp(-4));pts.push([cx+dx,y-height*f]);}
+        children.push(lineEl(pts,C.groups[0],1.2));children.push(textEl(cx,y-height-9,String(val),{font:'10px sans-serif',align:'center',fill:C.text}));
+      }
+      children.push(textEl(x,y+12,pointMode?'点位高斯加权和':'非遗子项数量（项）',{font:'10px sans-serif',fill:C.secondary}));return {type:'group',children:children};
+    }});
+    if(setting.showInset)o.series.push({name:'南海诸岛',type:'custom',coordinateSystem:'none',silent:true,z:9,data:[0],renderItem:function(params,api){
+      var l=layout(api,m),ins=insetLayout(l),w=ins.w,h=ins.h;if(w<48||h<48)return;
+      var x=ins.x,y=ins.y,children=[];
+      var minX=105*projectionFactor,maxX=124*projectionFactor,minY=3,maxY=24;
+      var sx=(w-12)/(maxX-minX),sy=(h-21)/(maxY-minY);
+      var clipped=[];
+      m.insetLines.forEach(function(r){var p=r.map(function(q){return [x+6+(q[0]-minX)*sx,y+15+(maxY-q[1])*sy];});if(p.length>1)clipped.push(lineEl(p,'#AEB7C1',.55));});
+      children.push({type:'rect',shape:{x:x,y:y,width:w,height:h},style:{fill:'#FFFFFF',stroke:'#D9DEE3',lineWidth:.7}});
+      children.push({type:'group',clipPath:{type:'rect',shape:{x:x+1,y:y+13,width:w-2,height:h-14}},children:clipped});
+      children.push(textEl(x+6,y+8,'南海诸岛',{font:'10px sans-serif',fill:C.secondary}));return {type:'group',children:children};
+    }});
+    return o;
+  }
+  function attachTooltip(m){
+    if(!richTooltip||!chart||chart.isDisposed())return;
+    if(typeof chart.__ichTooltipCleanup==='function')chart.__ichTooltipCleanup();
+    var zr=chart.getZr(),G=echarts.graphic,layer=null,active=-1,dim='';
+    function hide(){if(layer){zr.remove(layer);layer=null;}active=-1;dim='';}
+    function buildPanel(s){
+      var W=Math.max(300,setting.tooltipWidth),H=418,root=new G.Group({silent:true});
+      var z=10000;
+      function rect(x,y,w,h,fill,stroke,r){if(w<=0||h<=0)return;root.add(new G.Rect({silent:true,z:z,shape:{x:x,y:y,width:w,height:h,r:r||0},style:{fill:fill,stroke:stroke||null,lineWidth:stroke?1:0}}));}
+      function text(x,y,t,size,color,bold,align,rich){root.add(new G.Text({silent:true,z:z+1,style:{x:x,y:y,text:String(t),font:(bold?'bold ':'')+size+'px sans-serif',fill:color||C.text,align:align||'left',verticalAlign:'middle',rich:rich}}));}
+      function sep(y){rect(14,y,W-28,1,'#E5E9ED');}
+      var bg=new G.Rect({silent:true,z:z-1,shape:{x:0,y:0,width:W,height:H,r:7},style:{fill:'#FFFFFF',stroke:'#E0E5E9',lineWidth:1,shadowBlur:8,shadowColor:'rgba(38,50,56,.14)',shadowOffsetY:2}});root.add(bg);
+      text(14,20,'{name|'+String(s.name).replace(/[{}|]/g,'')+'}',17,C.text,true,'left',{name:{fontSize:17,fontWeight:'bold',fill:C.text}});
+      text(W-14,20,pointMode?'输入点位':'2006—2021',10,C.secondary,false,'right');
+      text(14,43,'国家级非遗代表性项目子项',10,C.secondary);text(14,66,s.total+' 项',23,C.text,true);
+      sep(84);text(14,99,'三大类别构成',12,C.text,true);
+      var cursor=14,barW=W-28;
+      s.groups.forEach(function(v,k){var w=s.total?barW*v/s.total:0;rect(cursor,111,w,8,C.groups[k]);cursor+=w;});
+      var lqs=s.groups.map(function(v,k){return s.total&&m.shares[k]?v/s.total/m.shares[k]:0;});
+      var winner=0;s.groups.forEach(function(v,k){if((setting.colorMode==='specialty'?lqs[k]:v)>(setting.colorMode==='specialty'?lqs[winner]:s.groups[winner]))winner=k;});
+      var qtyX=W-139,pctX=W-89,lqX=W-14;
+      text(qtyX,133,'数量',10,C.secondary,false,'right');text(pctX,133,'占比',10,C.secondary,false,'right');if(setting.colorMode==='specialty'){text(lqX,128,'特色指数',10,C.secondary,false,'right');text(lqX,139,'（区位商）',9,C.secondary,false,'right');}
+      setting.groups.forEach(function(g,k){var y=151+k*19,v=s.groups[k],pct=s.total?v/s.total*100:0;rect(14,y-4,8,8,C.groups[k],null,2);text(27,y,g.name,11,C.text);text(qtyX,y,v,11,C.text,true,'right');text(pctX,y,pct.toFixed(1)+'%',11,C.secondary,false,'right');if(setting.colorMode==='specialty')text(lqX,y,lqs[k].toFixed(2),11,k===winner?C.groups[k]:C.secondary,k===winner,'right');});
+      rect(14,201,W-28,23,'#F5F7F8',null,3);
+      text(20,212,(setting.colorMode==='specialty'?'特色：':'最多：')+setting.groups[winner].name,10,C.groups[winner],true);
+      text(W-20,212,setting.colorMode==='specialty'?'该类别占比为全国的 '+lqs[winner].toFixed(2)+' 倍':s.groups[winner]+' 项',10,C.secondary,false,'right');
+      sep(232);text(14,246,'十大门类明细',12,C.text,true);
+      var detailMap=Object.create(null);s.details.forEach(function(d){detailMap[d[0]]=(detailMap[d[0]]||0)+d[1];});
+      var groupByCat=Object.create(null);setting.groups.forEach(function(g,k){g.categories.forEach(function(c){groupByCat[c]=k;if(detailMap[c]===undefined)detailMap[c]=0;});});
+      var details=Object.keys(detailMap).map(function(c){return [c,detailMap[c]];}).sort(function(a,b){return b[1]-a[1];});
+      var max=Math.max(1,...details.map(function(d){return d[1];}));
+      // 预留10行；若输入扩充门类则自动增长提示框。
+      H=268+details.length*16+30;bg.setShape('height',H);
+      var bx=154,bw=Math.max(20,W-154-89);
+      details.forEach(function(d,i){var y=264+i*16,c=C.groups[groupByCat[d[0]]]||C.base;text(14,y,d[0],10,C.text);rect(bx,y-3,bw,6,'#F0F2F4',null,2);rect(bx,y-3,bw*d[1]/max,6,c,null,2);text(W-58,y,d[1],10,C.text,true,'right');text(W-14,y,(s.total?d[1]/s.total*100:0).toFixed(1)+'%',10,C.secondary,false,'right');});
+      sep(H-27);text(14,H-13,pointMode?'申报地区或单位，不等同实际传承范围':'省级汇总，非实际点位密度',10,C.secondary);
+      return {group:root,w:W,h:H};
+    }
+    var panel=null;
+    function onMove(p){if(!p||p.seriesId!=='ich-detail'||!Array.isArray(p.value))return;var i=p.value[0],s=m.sites[i];if(!s)return;
+      var cw=chart.getWidth(),ch=chart.getHeight(),key=cw+'|'+ch;
+      if(active!==i||dim!==key||!layer){hide();panel=buildPanel(s);layer=panel.group;zr.add(layer);active=i;dim=key;}
+      var scale=Math.min(1,Math.max(.1,(cw-12)/panel.w),Math.max(.1,(ch-12)/panel.h)),w=panel.w*scale,h=panel.h*scale;
+      var ev=p.event||{},px=Number(ev.offsetX),py=Number(ev.offsetY);if(!Number.isFinite(px)||!Number.isFinite(py)){var a=anchor(s,layout({getWidth:function(){return cw;},getHeight:function(){return ch;}},m),m);px=a[0];py=a[1];}
+      var x=px+16;if(x+w>cw-6)x=px-w-16;var y=py+14;if(y+h>ch-6)y=py-h-14;
+      layer.attr({x:Math.max(6,Math.min(cw-w-6,x)),y:Math.max(6,Math.min(ch-h-6,y)),scaleX:scale,scaleY:scale});
+    }
+    function onOut(p){if(p&&p.seriesId==='ich-detail')hide();}
+    chart.on('mousemove',onMove);chart.on('mouseover',onMove);chart.on('mouseout',onOut);zr.on('globalout',hide);
+    chart.__ichTooltipCleanup=function(){chart.off('mousemove',onMove);chart.off('mouseover',onMove);chart.off('mouseout',onOut);zr.off('globalout',hide);hide();};
+  }
+  function fail(err){var o=baseOption();o.graphic.push({type:'text',left:'center',top:'middle',style:{text:'地图加载失败：'+String(err.message||err)+'\n请检查网络，或将有效的 GeoJSON 赋给 setting.mapData。',fontSize:13,fill:C.secondary,lineHeight:22,align:'center'}});option=o;if(typeof myChart!=='undefined'&&myChart&&!myChart.isDisposed())myChart.setOption(o,true);}
+  function apply(geo){var m=createModel(geo),o=buildOption(m);option=o;if(typeof myChart!=='undefined'&&myChart&&!myChart.isDisposed())myChart.setOption(o,true);attachTooltip(m);return m;}
+  function load(i){if(i>=setting.mapUrls.length)return Promise.reject(new Error('所有地图地址均不可访问'));return fetch(setting.mapUrls[i]).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(g){if(!g||!Array.isArray(g.features))throw new Error('地图格式无效');return g;}).catch(function(){return load(i+1);});}
+  // 通过 Promise 推迟执行，避免官方编辑器初次 setOption 覆盖已加载的图表。
+  if(setting.mapData){try{var readyModel=createModel(setting.mapData);option=buildOption(readyModel);attachTooltip(readyModel);}catch(e){fail(e);}}
+  else if(typeof fetch==='function'&&typeof myChart!=='undefined'){
+    Promise.resolve().then(function(){return load(0);}).then(apply).catch(fail);
+  }else fail(new Error('当前宿主没有 fetch 或 myChart；请提供 setting.mapData'));
+})();
+
+
+
+if(option) myChart.setOption(option, true);
+window.addEventListener('resize', function(){myChart.resize();});
+}
+</script>
+</body>
+</html>

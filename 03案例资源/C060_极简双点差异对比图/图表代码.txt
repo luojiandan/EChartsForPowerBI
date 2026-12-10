@@ -1,0 +1,138 @@
+// Minimalist Dumbbell Chart | ECharts for Power BI
+// 1. 用户设置（尺寸均为像素）
+var setting = {
+  title: '2026年，中美AI模型的使用份额差距有多大？',
+  subtitle: 'OpenRouter 平台 Token 使用份额（%） · 1—11月',
+  source: '数据来源：06.ai / OpenRouter（2026-12-09 核对）',
+  note: '图表说明：按模型开发者所在地分类，非用户所在地；差值为中国模型减美国模型（百分点）。',
+  seriesOrder: ['中国模型', '美国模型'], // 留空则按输入首次出现顺序
+  sortBy: 'input', // input | category | first | second | difference | absoluteDifference
+  ascending: false,
+  unit: '%', differenceUnit: '个百分点', decimals: 0, differenceDecimals: 0,
+  xMin: 0, xMax: 100, // 通用数值可设为 null 自动计算
+  showDifference: true, differenceWidth: 120, differenceFontSize: 16, differenceFontWeight: 600,
+  differenceUseOpacity: true, differenceMinOpacity: 0.55, differenceMaxOpacity: 1,
+  differenceColorMode: 'series', // series | neutral
+  differenceTitle: '差值（百分点）',
+  colors: {first:'#0089A7', second:'#AAAAAA', secondText:'#888888', connector:'#DEDEDE', guide:'#EEEEEE', text:'#252525', secondary:'#8493A2', accent:'#D9544D', background:'transparent'},
+  left: 100, right: 44, top: 138, bottom: 68,
+  titleLeft: 26, titleSize: 21, categorySize: 15, subtitleSize: 14,
+  legendFontSize: 14, legendDotRadius: 7,
+  valueFontFamily: 'Arial, sans-serif', valueFontSize: 16, valueFontWeight: 600,
+  dotRadius: 7, connectorWidth: 8, labelGap: 5, showGuide: true
+};
+// 2. 原始输入：三个平行数组（长表）
+var categories = ['1月','1月','2月','2月','3月','3月','4月','4月','5月','5月','6月','6月','7月','7月','8月','8月','9月','9月','10月','10月','11月','11月'];
+var seriesNames = ['中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型','中国模型','美国模型'];
+var values = [23,65,39,53,44,46,45,44,45,40,53,32,61,30,62,30,58,27,62,24,72,19];
+// Power BI：替换以上三行，确保字段顺序一致，数值不汇总。
+// var categories = dataArr.dataObjects[0].values;
+// var seriesNames = dataArr.dataObjects[1].values;
+// var values = dataArr.dataObjects[2].values;
+
+// 3. 输入校验与数据组织
+var c = setting.colors;
+function numeric(v) { if(v === null || v === undefined || (typeof v === 'string' && !v.trim())) return null; var n = Number(v); return Number.isFinite(n) ? n : null; }
+function clean(v) { return v == null ? '' : String(v).trim(); }
+function format(v,d) { return v == null ? '—' : Number(v).toFixed(d); }
+function difference(a,b) { return a == null || b == null ? null : Number((a-b).toFixed(12)); }
+function signed(v) { if(v == null) return '—'; var n = Number(v.toFixed(setting.differenceDecimals)); return (n>0?'+':n<0?'?':'')+Math.abs(n).toFixed(setting.differenceDecimals); }
+function escapeHTML(v) { return String(v).replace(/[&<>"']/g,function(s){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s];}); }
+if(categories.length!==seriesNames.length || categories.length!==values.length) throw new Error('输入数组长度必须一致');
+var detected = Array.from(new Set(seriesNames.map(clean).filter(Boolean)));
+var names = setting.seriesOrder.length ? setting.seriesOrder.map(clean) : detected;
+if(names.length!==2 || names[0]===names[1] || detected.some(function(n){return names.indexOf(n)<0;})) throw new Error('本模板仅支持两个系列，请检查 seriesOrder 与输入数据');
+var records = new Map();
+categories.forEach(function(raw,i){
+  var key=clean(raw), name=clean(seriesNames[i]); if(!key || !name) return;
+  if(!records.has(key)) records.set(key,new Map());
+  var m=records.get(key); if(m.has(name)) throw new Error('存在重复的类目/系列：'+key+' / '+name+'；请先汇总');
+  m.set(name,numeric(values[i]));
+});
+var rows = Array.from(records,function(entry){var a=entry[1].get(names[0]),b=entry[1].get(names[1]); a=a==null?null:a;b=b==null?null:b;return {category:entry[0],a:a,b:b,d:difference(a,b)};});
+if(!rows.length) throw new Error('没有可绘制的记录');
+var direction=setting.ascending?1:-1;
+if(setting.sortBy!=='input') rows.sort(function(a,b){
+  if(setting.sortBy==='category') return direction*a.category.localeCompare(b.category,undefined,{numeric:true});
+  function key(r){switch(setting.sortBy){case 'first':return r.a;case 'second':return r.b;case 'difference':return r.d;case 'absoluteDifference':return r.d==null?null:Math.abs(r.d);default:return null;}}
+  var x=key(a),y=key(b); if(x==null)return y==null?0:1;if(y==null)return -1;return direction*(x-y);
+});
+var all=rows.reduce(function(arr,r){if(r.a!=null)arr.push(r.a);if(r.b!=null)arr.push(r.b);return arr;},[]);
+var low=all.length?Math.min.apply(null,all):0,high=all.length?Math.max.apply(null,all):1;
+var pad=Math.max((high-low)*0.12,Math.abs(high)*0.02,0.01);
+var xmin=setting.xMin==null?low-pad:Math.min(setting.xMin,low),xmax=setting.xMax==null?high+pad:Math.max(setting.xMax,high);
+if(xmin===xmax){xmin-=1;xmax+=1;}
+if(xmin>xmax)throw new Error('xMin 必须小于 xMax');
+var right=setting.right+(setting.showDifference?setting.differenceWidth:0);
+function diffColor(d){return setting.differenceColorMode==='neutral'||d==null||Number(d.toFixed(setting.differenceDecimals))===0?c.text:d>0?c.first:c.secondText;}
+// 差值绝对值共用同一个归一化基准；缺失值保持清晰。
+var maxAbsDiff=rows.reduce(function(m,r){return r.d==null?m:Math.max(m,Math.abs(r.d));},0);
+function diffOpacity(d){
+  if(!setting.differenceUseOpacity || d==null || maxAbsDiff===0) return 1;
+  var min=Math.max(0,Math.min(1,setting.differenceMinOpacity));
+  var max=Math.max(min,Math.min(1,setting.differenceMaxOpacity));
+  return min+(max-min)*Math.min(1,Math.abs(d)/maxAbsDiff);
+}
+function labelWidth(s,size){return Math.max(size*0.62*s.length,size);}
+function textShape(x,y,t,color,size,align,weight,family){return {type:'text',silent:true,style:{x:x,y:y,text:t,fill:color,fontSize:size,fontWeight:weight||'normal',fontFamily:family||undefined,align:align||'center',verticalAlign:'middle'}};}
+function lineShape(x1,y1,x2,y2,color,width,dash){return {type:'line',silent:true,shape:{x1:x1,y1:y1,x2:x2,y2:y2},style:{stroke:color,lineWidth:width,lineCap:'round',lineDash:dash||null}};}
+function dotShape(x,y,r,color,stroke){return {type:'circle',silent:true,shape:{cx:x,cy:y,r:r},style:{fill:color,stroke:stroke||color,lineWidth:stroke?1.5:0}};}
+// 4. 每行使用一个 custom series 图元组：参考线、连接线、圆点、标签、差值
+function renderRow(params,api){
+  var index=api.value(0),r=rows[index],rect=params.coordSys;
+  var y=api.coord([xmin,index])[1],left=rect.x,end=rect.x+rect.width;
+  var a=r.a==null?null:api.coord([r.a,index])[0],b=r.b==null?null:api.coord([r.b,index])[0];
+  var rowHeight=rect.height/rows.length,rad=Math.min(setting.dotRadius,Math.max(2,rowHeight*.16));
+  var fs=Math.min(setting.valueFontSize,Math.max(8,Math.floor(Math.min(rowHeight*.34, Math.max(8, (rowHeight/2-rad-setting.labelGap)*2)))));
+  var children=[];
+  // 透明命中区：便于鼠标悬停任意行查看 Tooltip。
+  children.push({type:'rect',shape:{x:left,y:y-rowHeight/2,width:rect.width+(setting.showDifference?setting.differenceWidth:0),height:rowHeight},style:{fill:'rgba(0,0,0,0.001)'}});
+  if(setting.showGuide)children.push(lineShape(left,y,end,y,c.guide,1,[2,3]));
+  if(a!=null&&b!=null)children.push(lineShape(a,y,b,y,c.connector,Math.min(setting.connectorWidth,rad*(8/7))));
+  if(a!=null&&b!=null&&Math.abs(a-b)<0.01){children.push(dotShape(b,y,rad,c.second));children.push(dotShape(a,y,rad*.64,c.first,'#FFFFFF'));}
+  else {if(b!=null)children.push(dotShape(b,y,rad,c.second));if(a!=null)children.push(dotShape(a,y,rad,c.first));}
+  var ta=format(r.a,setting.decimals),tb=format(r.b,setting.decimals),wa=labelWidth(ta,fs),wb=labelWidth(tb,fs);
+  var ax=a,bx=b, minGap=(wa+wb)/2+setting.labelGap;
+  var clamp=function(v,w){return Math.max(left-w*.15,Math.min(end+w*.15,v));};
+  if(a!=null&&b!=null&&Math.abs(a-b)<minGap){
+    var mid=(a+b)/2, aLeft=a<=b;
+    ax=mid+(aLeft?-minGap/2:minGap/2);bx=mid+(aLeft?minGap/2:-minGap/2);
+    var lower=Math.min(ax-wa/2,bx-wb/2),upper=Math.max(ax+wa/2,bx+wb/2);
+    var shift=lower<left?left-lower:upper>end?end-upper:0;ax+=shift;bx+=shift;
+  } else {if(a!=null)ax=clamp(a,wa);if(b!=null)bx=clamp(b,wb);}
+  var ly=y-rad-setting.labelGap-fs/2;
+  if(a!=null)children.push(textShape(ax,ly,ta,c.first,fs,'center',setting.valueFontWeight,setting.valueFontFamily));
+  if(b!=null)children.push(textShape(bx,ly,tb,c.secondText,fs,'center',setting.valueFontWeight,setting.valueFontFamily));
+  if(setting.showDifference){
+    var diffLabel=textShape(end+setting.differenceWidth/2,y,signed(r.d),diffColor(r.d),Math.min(setting.differenceFontSize,Math.max(9,rowHeight*.45)),'center',setting.differenceFontWeight,setting.valueFontFamily);
+    diffLabel.style.opacity=diffOpacity(r.d);
+    children.push(diffLabel);
+  }
+  return {type:'group',children:children};
+}
+// 5. 标题、静态极简图例及来源
+var legendFont=setting.legendFontSize, legendGap=25;
+var legendWidth=function(n){return 2*setting.legendDotRadius+12+n.length*legendFont;};
+var legendChildren=[],lx=0;
+names.forEach(function(n,i){legendChildren.push(dotShape(lx+setting.legendDotRadius,setting.legendDotRadius,setting.legendDotRadius,i===0?c.first:c.second));legendChildren.push(textShape(lx+2*setting.legendDotRadius+6,setting.legendDotRadius,n,c.text,legendFont,'left'));lx+=legendWidth(n)+legendGap;});
+var graphic=[
+  {type:'rect',left:setting.titleLeft,top:13,silent:true,shape:{width:20,height:4},style:{fill:c.accent}},
+  {type:'group',left:'center',top:90,silent:true,children:legendChildren},
+  {type:'text',left:setting.titleLeft,bottom:31,silent:true,style:{text:setting.source,fill:c.secondary,fontSize:11}},
+  {type:'text',left:setting.titleLeft,bottom:15,silent:true,style:{text:setting.note,fill:c.secondary,fontSize:11}}
+];
+if(setting.showDifference)graphic.push({type:'group',right:setting.right,top:setting.top-25,silent:true,children:[{type:'rect',shape:{x:0,y:0,width:setting.differenceWidth,height:16},style:{fill:'transparent'}},textShape(setting.differenceWidth/2,8,setting.differenceTitle,c.text,12,'center','500')]});
+function tooltip(p){var r=rows[p.dataIndex];if(!r)return '';var d=r.d;
+  var row=function(n,v,color){return '<div style="display:flex;justify-content:space-between;gap:24px;margin:5px 0"><span style="color:'+c.secondary+'">'+escapeHTML(n)+'</span><b style="color:'+color+'">'+format(v,setting.decimals)+(v==null?'':escapeHTML(setting.unit))+'</b></div>';};
+  return '<div style="min-width:185px"><b>'+escapeHTML(r.category)+'</b><div style="border-top:1px solid #E5E9ED;margin:7px 0"></div>'+row(names[0],r.a,c.first)+row(names[1],r.b,c.secondText)+'<div style="border-top:1px solid #E5E9ED;margin:7px 0"></div><span>差值</span><b style="float:right;color:'+diffColor(d)+'">'+signed(d)+(d==null?'':' '+escapeHTML(setting.differenceUnit))+'</b></div>';
+}
+option={
+  backgroundColor:c.background,animation:false,textStyle:{fontFamily:'Arial, Microsoft YaHei, sans-serif',color:c.text},
+  title:{text:setting.title,subtext:setting.subtitle,left:setting.titleLeft-5,top:23,itemGap:8,textStyle:{fontSize:setting.titleSize,fontWeight:700,color:c.text},subtextStyle:{fontSize:setting.subtitleSize,color:c.secondary}},
+  graphic:graphic,
+  grid:{left:setting.left,right:right,top:setting.top,bottom:setting.bottom,containLabel:false},
+  xAxis:{type:'value',min:xmin,max:xmax,show:false},
+  yAxis:{type:'category',inverse:true,data:rows.map(function(r){return r.category;}),axisLine:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{show:true,color:c.text,fontSize:setting.categorySize,margin:14,interval:0,width:setting.left-25,overflow:'truncate'}},
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#FFFFFF',borderColor:'#E5E9ED',borderWidth:1,padding:12,textStyle:{color:c.text,fontSize:12},formatter:tooltip},
+  series:[{name:'双点对比',type:'custom',coordinateSystem:'cartesian2d',renderItem:renderRow,clip:false,dimensions:['row','first','second'],encode:{y:0,x:[1,2]},data:rows.map(function(r,i){return [i,r.a,r.b];}),emphasis:{disabled:true}}]
+};
