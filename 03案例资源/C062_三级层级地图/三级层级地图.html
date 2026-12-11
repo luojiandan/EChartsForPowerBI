@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中国人口空间分布 · 行政区划下钻地图</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.0.0/dist/echarts.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fa;color:#263746;font:14px "Microsoft YaHei",Arial,sans-serif}
+main{height:100vh;min-height:560px;display:flex;flex-direction:column;padding:22px 28px}
+header{position:relative;padding-bottom:12px}
+header:before{content:"";display:block;width:26px;height:4px;background:#D9544D;margin-bottom:9px}
+h1{font-size:22px;letter-spacing:.3px;margin:0 0 5px;font-weight:650}
+header p{margin:0;color:#81909e;font-size:12px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:0 6px;border-top:1px solid #e7ebef;border-bottom:1px solid #e7ebef;flex-wrap:nowrap}
+.navInfo{display:flex;align-items:center;gap:0;min-width:0;flex:1}
+#crumb{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
+#crumb button{border:0;padding:5px 4px;background:transparent;color:#315f78;font-size:12px}
+#crumb button:disabled{color:#263746;opacity:1;font-weight:650}
+#crumb .crumbSep{color:#a4afb8;font-size:12px;padding:0 1px}
+#summary{display:flex;align-items:center;gap:8px;margin-left:9px;padding-left:12px;border-left:1px solid #dfe5ea;font-size:12px;color:#65798a;white-space:nowrap;min-height:20px}
+#summary strong{font-size:12px;color:#315f78;font-weight:700;font-variant-numeric:tabular-nums}
+.navActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto}
+button{font:inherit;border:1px solid #d8e0e7;background:#fff;border-radius:5px;padding:6px 12px;color:#385b78;cursor:pointer}
+button:hover:not(:disabled){background:#f0f5f9}
+button:disabled{opacity:.42;cursor:default}
+.navActions button{height:30px;min-width:78px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;white-space:nowrap}
+#zoomreset{background:#315f78;border-color:#315f78;color:#fff;font-weight:600}
+#zoomreset:hover:not(:disabled){background:#284f65;border-color:#284f65}
+#zoomreset:disabled{opacity:.48}
+section{flex:1;display:flex;min-height:0;position:relative;background:#fff;padding-top:8px;gap:0}
+#map{flex:1;min-width:0;position:relative}
+#legendOverlay{position:absolute;left:18px;bottom:18px;z-index:8;width:230px;max-width:calc(100% - 36px);padding:11px 12px 10px;background:rgba(255,255,255,.96);border:1px solid #e1e8ee;border-radius:7px;box-shadow:0 1px 5px rgba(34,57,76,.06);backdrop-filter:blur(5px)}
+#legendOverlay .legendTitle{font-size:11px;color:#526879;font-weight:650;margin:0 0 7px}
+#legendOverlay .legend{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:0}
+#legendOverlay .legendItem{width:100%;min-height:23px;border:0;border-left:3px solid transparent;border-radius:3px;padding:3px 5px;cursor:pointer;display:flex;align-items:center;justify-content:flex-start;gap:8px;font-size:10px;color:#526a7c;background:transparent;transition:background .15s}
+#legendOverlay .legendItem:hover{background:#f3f7fa}
+#legendOverlay .legendItem.active{border-left-color:#397aa8;background:#eaf3f9;color:#214f72;font-weight:650}
+#legendOverlay .legendHint{font-size:10px;line-height:1.45;color:#8795a0;margin-top:7px;padding-top:6px;border-top:1px solid #edf0f2;white-space:pre-line}
+#legendOverlay .noDataLegend{display:flex;align-items:center;gap:8px;min-height:23px;padding:3px 5px 3px 8px;font-size:10px;color:#71808d;white-space:nowrap}
+#legendOverlay .noDataLegend .swatch{background:#e9edf0;border:1px solid #d7dfe5}
+.swatch{width:16px;height:12px;border-radius:2px;display:inline-block;flex:0 0 auto}
+aside{width:258px;flex:0 0 258px;border:1px solid #e9edf0;margin:0 0 0 10px;padding:14px 10px 10px 14px;display:flex;flex-direction:column;min-height:0;background:#fff}
+.asideTitle{font-weight:650;font-size:13px;color:#344957}
+#count{font-size:10px;line-height:1.55;color:#8a98a5;margin:6px 0 8px;padding-bottom:6px;border-bottom:1px solid #edf0f2}
+#regions{overflow:auto;flex:1;padding-right:2px}
+#regions button{position:relative;width:100%;display:flex;justify-content:space-between;align-items:center;border:0;border-bottom:1px solid #edf0f2;border-radius:0;text-align:left;padding:7px 5px 7px 9px;color:#43596b;font-size:11px;line-height:1.3;background:#fff}
+#regions button:nth-child(odd){background:#fbfcfd}
+#regions button:hover:not(:disabled){background:#f3f7fa}
+#regions button.active{background:#FFF4CC;color:#624B12;font-weight:650}
+#regions button.active:before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:#FFE58F}
+.regionValue{font-variant-numeric:tabular-nums;color:#617c91;font-size:10px;margin-left:8px;white-space:nowrap}
+#regions button.active .regionValue{color:#624B12;font-weight:650}
+#status{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);background:#fff;padding:13px 18px;max-width:80%;z-index:12;box-shadow:0 2px 14px #0002;border-radius:6px;color:#536779}
+footer{font-size:10px;color:#8b98a3;padding-top:9px;line-height:1.6}
+@media(max-width:900px){
+  main{padding:16px}
+  aside{width:220px;flex-basis:220px}
+  #summary{font-size:11px;margin-left:5px;padding-left:8px}
+  .navActions{gap:5px}
+  .navActions button{min-width:68px;padding:0 8px}
+}
+@media(max-width:650px){
+  main{padding:12px;min-height:520px}
+  nav{flex-wrap:wrap;padding:5px 2px;gap:4px}
+  .navInfo{width:100%;flex:1 0 100%;min-height:28px}
+  .navActions{width:100%;justify-content:flex-end}
+  section{min-height:0}
+  aside{width:175px;flex-basis:175px;padding:10px 6px 8px 9px;margin-left:6px}
+  #legendOverlay{left:8px;bottom:8px;width:190px}
+  h1{font-size:20px}
+  footer{font-size:9px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>中国人口空间分布</h1>
+<p>第七次全国人口普查 · 2020 年常住人口 · 全国 → 省 → 市 → 县逐级下钻</p>
+</header>
+<nav>
+  <div class="navInfo">
+    <div id="crumb"></div>
+    <div id="summary"><span>常住人口</span><strong>人口数据加载中…</strong></div>
+  </div>
+  <div class="navActions">
+    <button id="back">返回上一级</button>
+    <button id="reset">返回全国</button>
+    <button id="zoomreset">重置视图</button>
+  </div>
+</nav>
+<section>
+<div id="map"></div>
+<aside>
+<div class="asideTitle" id="regionTitle">下辖行政区域</div>
+<div id="count">等待数据加载</div>
+
+<div id="regions"></div>
+</aside>
+<div id="legendOverlay"><div id="legend"></div></div>
+<div id="status">正在初始化…</div>
+</section>
+<footer>
+人口数据：Lei Dong 等整理的中国 2020 年县级人口普查数据（基于地方政府人口普查公报，含行政区划调整处理）；地图边界：china-geojson-offline。人口单位：人。<br>
+说明：全国、省、市层级数值由县级常住人口汇总；县级使用数据集原始县级值。数据仅用于可视化案例演示，使用时请注明数据来源。
+</footer>
+</main>
+<script>
+// HTML companion V1.8.1: keep legend DOM outside the ECharts render container.
+const setting={
+  geoBase:'https://xiedajian.github.io/china-geojson-offline/data/',
+  geoFallback:'https://raw.githubusercontent.com/xiedajian/china-geojson-offline/main/data/',
+  populationCsv:'https://raw.githubusercontent.com/leiii/census/main/data/census/census_county_2010-2020_v1.csv',
+  colors:['#e8f1f8','#c9deed','#91bddb','#4d91bd','#205b8d'],
+  border:'#ffffff',
+  hover:'#79afd3',
+  selected:'#FFE58F',
+  selectedBorder:'#C49A35',
+  selectedLabel:'#624B12',
+  selectedList:'#FFF4CC',
+  selectedBorderWidth:1.5,
+  maxZoom:8,minZoom:.65
+};
+const $=id=>document.getElementById(id);
+let chart,index,current=null,history=[],busy=false,selected=null,activeLegend=null,
+    validRows=0,mergedRows=0,
+    pop={county:new Map(),city:new Map(),province:new Map()},geoCache=new Map();
+function status(s){$('status').hidden=!s;$('status').textContent=s||'';}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmt(n){return Number(n).toLocaleString('zh-CN',{maximumFractionDigits:0});}
+function wan(n){return (Number(n)/10000).toLocaleString('zh-CN',{maximumFractionDigits:2});}
+function parseCSV(text){
+  const rows=[];let row=[],field='',quoted=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(quoted){if(c==='"'&&text[i+1]==='"'){field+='"';i++;}else if(c==='"')quoted=false;else field+=c;}
+    else if(c==='"')quoted=true;
+    else if(c===','){row.push(field);field='';}
+    else if(c==='\n'){row.push(field);rows.push(row);row=[];field='';}
+    else if(c!=='\r')field+=c;
+  }
+  if(field.length||row.length){row.push(field);rows.push(row);}
+  return rows;
+}
+async function loadGeo(path){
+  if(geoCache.has(path))return geoCache.get(path);
+  let error;
+  for(const base of [setting.geoBase,setting.geoFallback]){
+    try{const r=await fetch(base+path);if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();geoCache.set(path,j);return j;}
+    catch(e){error=e;}
+  }
+  throw Error(path+'：'+error?.message);
+}
+async function loadPopulation(){
+  status('正在读取 2020 年人口普查数据…');
+  const r=await fetch(setting.populationCsv);if(!r.ok)throw Error('人口 CSV 下载失败：HTTP '+r.status);
+  const rows=parseCSV(await r.text());if(rows.length<2)throw Error('人口 CSV 没有有效记录');
+  const h=rows[0].map(x=>x.replace(/^\uFEFF/,'').trim());
+  const ix={county:h.indexOf('county_code'),city:h.indexOf('city_code'),province:h.indexOf('province_code'),value:h.indexOf('popu_2020')};
+  if(Object.values(ix).some(x=>x<0))throw Error('人口 CSV 字段不符合预期');
+  let valid=0,merged=0;
+  for(let i=1;i<rows.length;i++){
+    const a=rows[i];if(a.length<=Math.max(...Object.values(ix)))continue;
+    const county=String(a[ix.county]).trim(),city=String(a[ix.city]).trim(),province=String(a[ix.province]).trim(),v=Number(a[ix.value]);
+    if(!county||!city||!province||!Number.isFinite(v)||v<0)continue;
+    // Keep combined county codes intact. They contribute to city/province totals,
+    // but do not match any individual county feature.
+    pop.county.set(county,v);
+    pop.city.set(city,(pop.city.get(city)||0)+v);
+    pop.province.set(province,(pop.province.get(province)||0)+v);
+    valid++;
+    if(county.indexOf(';')>=0)merged++;
+  }
+  if(!valid)throw Error('未解析到有效人口记录');
+  validRows=valid;
+  mergedRows=merged;
+}
+function featureCode(f){return String(f.properties?.adcode??'').padStart(6,'0');}
+function featureName(f){return f.properties?.name||featureCode(f);}
+function canDrill(c){return !!(index[c]?.file&&index[c]?.children?.length);}
+function getPopulation(code){
+  const c=String(code).padStart(6,'0');
+  if(c==='100000')return [...pop.province.values()].reduce((a,b)=>a+b,0);
+  if(c.endsWith('0000'))return pop.province.get(c)??null;
+  if(c.endsWith('00'))return pop.city.get(c)??null;
+  return pop.county.get(c)??null;
+}
+function classBreaks(values){
+  const a=values.filter(v=>Number.isFinite(v)&&v>0).sort((x,y)=>x-y);
+  if(!a.length)return [];
+  const q=[.2,.4,.6,.8].map(p=>a[Math.min(a.length-1,Math.floor((a.length-1)*p))]);
+  return [a[0],...q,a[a.length-1]];
+}
+function classIndex(v,br){
+  if(v===null||v===undefined||!Number.isFinite(Number(v))||!br.length)return -1;
+  if(Number(v)<=br[1])return 0;
+  if(v<=br[2])return 1;
+  if(v<=br[3])return 2;
+  if(v<=br[4])return 3;
+  return 4;
+}
+function colorFor(v,br){const i=classIndex(v,br);return i<0?'#e9edf0':setting.colors[i];}
+function renderLegend(br,features){
+  const box=$('legend');
+  if(!box)throw new Error('图例容器不存在：请确认 legendOverlay 位于地图容器之外');
+  box.replaceChildren();
+  const title=document.createElement('div');title.className='legendTitle';
+  title.textContent='常住人口（万人）';box.append(title);
+  const row=document.createElement('div');row.className='legend';
+  if(!br.length){title.textContent='暂无可用人口数据';return;}
+  const ranges=[
+    `≤ ${wan(br[1])}`,
+    `${wan(br[1])}–${wan(br[2])}`,
+    `${wan(br[2])}–${wan(br[3])}`,
+    `${wan(br[3])}–${wan(br[4])}`,
+    `> ${wan(br[4])}`
+  ];
+  for(let i=0;i<5;i++){
+    const item=document.createElement('button');item.type='button';item.className='legendItem'+(activeLegend===i?' active':'');
+    item.title=activeLegend===i?'点击取消该等级筛选':'点击高亮该人口等级';
+    const sw=document.createElement('i');sw.className='swatch';sw.style.background=setting.colors[i];
+    const label=document.createElement('span');label.textContent=ranges[i];
+    item.append(sw,label);
+    item.onclick=()=>{activeLegend=activeLegend===i?null:i;draw(true);};
+    row.append(item);
+  }
+  box.append(row);
+  const noData=document.createElement('div');noData.className='noDataLegend';
+  const noDataSwatch=document.createElement('i');noDataSwatch.className='swatch';
+  const noDataText=document.createElement('span');noDataText.textContent='暂无数据';
+  noData.append(noDataSwatch,noDataText);box.append(noData);
+  const hint=document.createElement('div');hint.className='legendHint';
+  const count=features.filter(f=>classIndex(getPopulation(featureCode(f)),br)===activeLegend).length;
+  hint.textContent=activeLegend===null?'点击分级筛选，再次点击取消\n显示全部行政区域':`当前筛选：${count} 个行政区域\n再次点击当前分级可取消`;
+  box.append(hint);
+}
+function renderControls(){
+  $('back').disabled=busy||history.length<2;
+  $('reset').disabled=busy||history.length<2;
+  $('zoomreset').disabled=busy||!current;
+  const crumb=$('crumb');crumb.replaceChildren();
+  history.forEach((n,i)=>{
+    if(i){const sep=document.createElement('span');sep.className='crumbSep';sep.textContent='›';crumb.append(sep);}
+    const b=document.createElement('button');b.textContent=n.name;b.disabled=busy||i===history.length-1;
+    b.onclick=()=>navigate(n.code,history.slice(0,i+1));crumb.append(b);
+  });
+}
+function draw(preserveView=false){
+  if(!current)return;
+  let previousView=null;
+  if(preserveView&&chart&&typeof chart.getOption==='function'){
+    const oldOption=chart.getOption();
+    const oldSeries=oldOption&&oldOption.series&&oldOption.series[0];
+    if(oldSeries&&oldSeries.map==='admin_'+current.code){
+      previousView={};
+      if(Array.isArray(oldSeries.center)&&oldSeries.center.length===2)previousView.center=oldSeries.center.slice();
+      if(Number.isFinite(oldSeries.zoom)&&oldSeries.zoom>0)previousView.zoom=oldSeries.zoom;
+    }
+  }
+  const fs=current.geo.features.filter(f=>index[featureCode(f)]&&featureName(f));
+  const byName=new Map(fs.map(f=>[featureName(f),f]));
+  const vals=fs.map(f=>getPopulation(featureCode(f))).filter(v=>v!==null&&v>0);
+  const br=classBreaks(vals);current.byName=byName;current.breaks=br;
+  const data=fs.map(f=>{
+    const c=featureCode(f),v=getPopulation(c),cls=classIndex(v,br);
+    const faded=activeLegend!==null&&cls!==activeLegend;
+    const isSelected=c===selected;
+    const normalColor=faded?'#edf1f4':(v===null?'#e9edf0':colorFor(v,br));
+    return {
+      name:featureName(f),adcode:c,value:v??0,
+      itemStyle:{
+        areaColor:isSelected?setting.selected:normalColor,
+        borderColor:isSelected?setting.selectedBorder:setting.border,
+        borderWidth:isSelected?setting.selectedBorderWidth:1,
+        opacity:isSelected?1:(faded?0.38:1),
+        shadowColor:'transparent',shadowBlur:0,shadowOffsetX:0,shadowOffsetY:0
+      },
+      label:{
+        color:isSelected?setting.selectedLabel:'#29485f',
+        textBorderColor:isSelected?setting.selected:'#ffffff',
+        textBorderWidth:2,fontWeight:isSelected?'bold':600
+      },
+      // Keep the selected region yellow even when the pointer hovers over it.
+      emphasis:isSelected?{
+        label:{show:true,color:setting.selectedLabel,textBorderColor:setting.selected,textBorderWidth:2,fontWeight:'bold'},
+        itemStyle:{areaColor:setting.selected,borderColor:setting.selectedBorder,borderWidth:setting.selectedBorderWidth,opacity:1,shadowBlur:0}
+      }:undefined
+    };
+  });
+  const series={
+    type:'map',map:'admin_'+current.code,roam:true,scaleLimit:{min:setting.minZoom,max:setting.maxZoom},
+    layoutCenter:['51%','50%'],layoutSize:'94%',nameProperty:'name',
+    label:{show:current.code!=='100000',fontSize:current.code==='100000'?10:11,color:'#29485f',
+      textBorderColor:'#ffffff',textBorderWidth:2,fontWeight:600},
+    itemStyle:{areaColor:'#e9edf0',borderColor:setting.border,borderWidth:1},
+    emphasis:{
+      label:{show:true,color:'#20394d',textBorderColor:'#ffffff',textBorderWidth:2},
+      itemStyle:{areaColor:setting.hover,borderColor:'#2f6f9f',borderWidth:1.6}
+    },
+    // The script's selected variable is the only source of selection state.
+    selectedMode:false,
+    data
+  };
+  if(previousView)Object.assign(series,previousView);
+  chart.setOption({
+    animation:false,
+    tooltip:{
+      trigger:'item',confine:true,backgroundColor:'rgba(255,255,255,.97)',borderColor:'#dce4eb',
+      textStyle:{color:'#263746'},
+      formatter:p=>{
+        const f=byName.get(p.name),v=f?getPopulation(featureCode(f)):null;
+        return `<b style="font-size:14px">${escapeHtml(p.name)}</b><br/>常住人口：<b>${v===null?'暂无数据':fmt(v)+' 人'}</b>${v===null?'':`<br/>约 ${wan(v)} 万人`}<br/><span style="color:#8a98a5">统计时点：2020 年第七次全国人口普查</span>${f&&canDrill(featureCode(f))?'<br/><span style="color:#3977a8">点击查看下一级行政区</span>':''}`;
+      }
+    },
+    series:[series]
+  },true);
+  $('regionTitle').textContent=current.name+' · 下辖区域';
+  const visible=activeLegend===null?fs.length:fs.filter(f=>classIndex(getPopulation(featureCode(f)),br)===activeLegend).length;
+  $('count').innerHTML=`${visible} 个显示区域 · 共 ${fs.length} 个 · 匹配 ${vals.length} 个<br>有效人口记录：${validRows.toLocaleString('zh-CN')} 条（合并统计单元：${mergedRows} 条）`;
+  renderLegend(br,fs);
+  const list=$('regions');list.replaceChildren();
+  fs.filter(f=>activeLegend===null||classIndex(getPopulation(featureCode(f)),br)===activeLegend)
+    .slice().sort((a,b)=>(getPopulation(featureCode(b))||0)-(getPopulation(featureCode(a))||0)).forEach(f=>{
+      const c=featureCode(f),v=getPopulation(c),b=document.createElement('button');
+      if(c===selected)b.className='active';
+      const left=document.createElement('span');left.textContent=featureName(f);
+      const right=document.createElement('span');right.className='regionValue';right.textContent=v===null?'暂无数据':wan(v)+' 万';
+      b.append(left,right);b.onclick=()=>choose(f);list.append(b);
+    });
+  const total=vals.reduce((a,b)=>a+b,0);
+  $('summary').innerHTML=`<span>常住人口</span><strong>${fmt(total)} 人</strong>`;
+  renderControls();
+}
+async function navigate(c,trail){
+  if(busy)return;busy=true;renderControls();status('正在加载行政区划…');
+  try{
+    const n=index[c]||{},path=c==='100000'?'100000_full.json':n.file;
+    if(!path)throw Error('该区域没有下级地图');
+    const geo=await loadGeo(path);
+    if(geo.type!=='FeatureCollection'||!geo.features?.length)throw Error('地图数据格式异常');
+    echarts.registerMap('admin_'+c,geo);
+    current={code:c,name:c==='100000'?'全国':n.name,geo};activeLegend=null;history=trail||[...history,{code:c,name:current.name}];selected=null;
+    draw();status('');
+  }catch(e){status('加载失败：'+e.message+'。请检查网络后刷新页面。');}
+  finally{busy=false;renderControls();}
+}
+function choose(f){
+  if(busy)return;
+  const c=featureCode(f);
+  if(canDrill(c)){navigate(c);return;}
+  selected=c;
+  draw(true);
+  chart.dispatchAction({type:'showTip',seriesIndex:0,name:featureName(f)});
+}
+async function init(){
+  try{
+    if(!window.echarts)throw Error('ECharts CDN 未加载');
+    chart=echarts.init($('map'),null,{renderer:'canvas'});
+    chart.on('click',p=>{
+      const f=current?.byName?.get(p.name);
+      if(f)choose(f);
+    });
+    const zr=chart.getZr();
+    zr.on('click',params=>{
+      // A click with no ZRender target means the blank map canvas was clicked.
+      if(!params||params.target||!selected||busy)return;
+      selected=null;
+      draw(true);
+      chart.dispatchAction({type:'hideTip'});
+    });
+    window.addEventListener('resize',()=>chart.resize());
+    $('back').onclick=()=>{if(history.length>1)navigate(history[history.length-2].code,history.slice(0,-1));};
+    $('reset').onclick=()=>navigate('100000',[{code:'100000',name:'全国'}]);
+    $('zoomreset').onclick=()=>{if(current)draw();};
+    status('正在加载行政区划索引…');index=await loadGeo('index.json');
+    await loadPopulation();
+    await navigate('100000',[{code:'100000',name:'全国'}]);
+  }catch(e){status('初始化失败：'+e.message+'。请刷新页面重试。');}
+}
+init();
+</script>
+</body>
+</html>
